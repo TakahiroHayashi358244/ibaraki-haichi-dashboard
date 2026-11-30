@@ -6033,7 +6033,7 @@ window.PKL = (function(){
   const AUTO_TAG = "自動(ピック)";
 
   let rbins = null, rissues = null;   // rodeoIssues：Scan不可・ProblemSolving の商品   // Rodeo の残りのビン（rodeoBins：{at, items:[[t, bin, area, qty, cls, pp]]}）
-  let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = "", ready = false;
+  let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = [], ready = false;   // sel：選んでいる CPT（t の文字列。複数可）／["all"]＝全CPT
   const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
   const pad = n => String(n).padStart(2, "0");
   const hm = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -6095,25 +6095,26 @@ window.PKL = (function(){
     const now = Date.now();
     return P.cpts().filter(x => x.t && !x.future).sort((a, b) => a.t - b.t).map(x => ({i:x.i, t:x.t, passed:x.t < now, next:x.next, label:hm(x.t)}));
   }
-  function curCpt(){
+  // 選んでいる CPT（複数可）。null＝全CPT
+  function curCpts(){
     const L = cptList();
-    if (sel === "all") return null;
-    let c = L.find(x => String(x.t) === sel);
-    if (!c){ c = L.find(x => x.next) || L.find(x => !x.passed) || null; sel = c ? String(c.t) : "all"; }
+    if (sel.includes("all")) return null;
+    let c = L.filter(x => sel.includes(String(x.t)));
+    if (!c.length){ const d = L.find(x => x.next) || L.find(x => !x.passed); if (!d){ sel = ["all"]; return null; } c = [d]; sel = [String(d.t)]; }
     return c;
   }
   // フロア・ゾーンのオーダー数（cpt＝null なら Future 以外の全CPT）
-  function orders(f, z, cpt){
+  function orders(f, z, cpts){
     const P = c4(); if (!P || !P.data) return 0;
-    const c = P.cols(), idx = cpt ? [cpt.i] : P.cpts().filter(x => !x.future).map(x => x.i);
+    const c = P.cols(), idx = cpts ? cpts.map(x => x.i) : P.cpts().filter(x => !x.future).map(x => x.i);
     return P.rowsOf(f).filter(r => P.zoneOf(r, c) === z).reduce((s, r) => s + idx.reduce((a, i) => a + P.num(r[i]), 0), 0);
   }
-  const inCpt = (row, cpt) => !cpt || minKey(row.t) === minKey(cpt.t);
+  const inCpt = (row, cpts) => !cpts || cpts.some(c => minKey(row.t) === minKey(c.t));
 
   /* ---------- 集計 ---------- */
   function build(){
     rebuild();
-    const cpt = curCpt(), now = Date.now();
+    const cpt = curCpts(), now = Date.now();
     const pickers = Object.entries((live && live.pickers) || {}).map(([u, pk]) => Object.assign({u}, pk));
     const PK = (live && live.pickers) || {};
     const sc = ((live && live.sc) || []).filter(r => inCpt(r, cpt));
@@ -6259,23 +6260,28 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const holder = lease && Date.now() - lease.at < LEASE_MS ? (lease.pc === X_PC ? "このPC" : "PC " + lease.pc) : "なし";
     hd.innerHTML =
       `<h2>直近CPTのピック状況</h2>` +
-      `<div class="chips">${L.map(x => `<span class="chip${String(x.t) === sel ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${!x.passed && x.t - Date.now() < 12 * 3600000 ? `<small>${leftTxt(x.t)}</small>` : ""}</span>`).join("")}` +
-      `</div><span class="chip all${sel === "all" ? " on" : ""}" data-c="all">全CPT</span>` +
+      `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${!x.passed && x.t - Date.now() < 12 * 3600000 ? `<small>${leftTxt(x.t)}</small>` : ""}</span>`).join("")}` +
+      `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
       `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
       `<div class="clk">${hm(Date.now())}</div><button class="x" title="閉じる" id="pklX">×</button>`;
-    hd.querySelectorAll(".chip").forEach(c => c.onclick = () => { sel = c.dataset.c; paint(); });
+    hd.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+      const k = c.dataset.c;
+      if (k === "all") sel = ["all"];
+      else { sel = sel.filter(x => x !== "all"); sel = sel.includes(k) ? sel.filter(x => x !== k) : sel.concat(k); }
+      paint();
+    });
     hd.querySelector("#pklX").onclick = close;
     hd.querySelector("#pklTg").onclick = () => { const r = R(); if (r) r.set(r.rRef("pickAuto/on"), !auto.on); };
 
     if (!live){ bd.innerHTML = `<div class="msg">Picking Console からのデータを待っています。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div>`; return; }
-    const lbl = B.cpt ? B.cpt.label + " のオーダー" : "全CPTのオーダー";
+    const lbl = B.cpt ? B.cpt.map(x => x.label).join("・") + " のオーダー" : "全CPTのオーダー";
     let h = `<div class="kpis">
       <div class="k"><span>${esc(lbl)}</span><b>${nf(B.od)}</b></div>
       <div class="k kp"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
       <div class="k${B.un ? " ng" : ""}"><span>未付与</span><b>${nf(B.un)}</b></div>
       <div class="k"><span>ピック中の人</span><b>${B.n}<small>人</small></b></div></div>`;
-    const key = B.cpt ? String(B.cpt.t) : "all", klabel = B.cpt ? B.cpt.label : "全CPT";
+    const key = B.cpt ? B.cpt.map(x => String(x.t)).join(",") : "all", klabel = B.cpt ? B.cpt.map(x => x.label).join("・") : "全CPT";
     h += `<div class="board" style="--nc:${B.cols.length}"><div class="gh"><div></div>${B.cols.map(z => `<div>${esc(z)}</div>`).join("")}</div>`;
     FLOORS.forEach(f => {
       const X = B.F[f];
@@ -6333,6 +6339,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
      data-pk="フロア|CPTのキー|Pick Area"（フロア・Pick Area は空＝全体）
      その CPT・エリアのピックが、誰のスキャナーに入っているか（付与先）と、その人が今使っているコンテナ・今いる場所を出す */
   function keyMatch(t, key){
+    if (String(key).includes(",")) return String(key).split(",").some(k => keyMatch(t, k));
     if (key === "all") return true;
     if (key === "passed") return t < Date.now();
     if (key === "future"){ const P = c4(), ts = P && P.data ? P.cpts().filter(x => x.t).map(x => x.t) : []; return ts.length ? t > Math.max(...ts) + 60000 : false; }
@@ -6413,6 +6420,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (tile && box) tile.onclick = () => { box.hidden = false; unHide = false; tile.classList.add("open"); const it = el.querySelector("#pkItems"); (it || box).scrollIntoView({block:"start", behavior:"smooth"}); if (it) loadItems(); };
   }
   // 未付与の内訳：C4 の残りを Pick Area ごとに出し、スキャナー内（付与済み）を引いた数と、そのエリア・フロアで今ピックしている人を並べる
+  // CPT のキー（複数はカンマ区切り・all＝Future 以外の全部）→ 列の番号の一覧
+  function c4Cols(key){
+    const P = c4(); if (!P || !P.data) return [];
+    if (key === "all") return P.cpts().filter(x => !/future/i.test(x.h)).map(x => x.i);
+    return String(key).split(",").map(c4Col).filter(i => i >= 0);
+  }
   function c4Col(key){
     const P = c4(); if (!P || !P.data) return -1;
     const x = P.cpts().find(c => key === "passed" ? /passed/i.test(c.h) : key === "future" ? /future/i.test(c.h) : c.t && minKey(c.t) === minKey(Number(key)));
@@ -6477,12 +6490,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pklDrill [data-load]")) loadItems(); });
   let unHide = false;   // 未付与の内訳：最初から開いておく（閉じたらこの画面を開き直すまで閉じたまま）
   function unBlock(f, key, a, sc, pk){
-    const P = c4(), i = c4Col(key);
-    if (!P || !P.data || i < 0) return `<div id="pkUn" hidden class="note">C4 のデータが読めないため、内訳を出せません。</div>`;
+    const P = c4(), I = c4Cols(key);
+    if (!P || !P.data || !I.length) return `<div id="pkUn" hidden class="note">C4 のデータが読めないため、内訳を出せません。</div>`;
     const c = P.cols(), fl = f ? [f] : FLOORS, rows = [];
     fl.forEach(ff => {
       const m = {};
-      P.rowsOf(ff).forEach(r => { const ar = String(r[c.iPA] || "").trim(); if (!ar || (a && ar.toLowerCase() !== a)) return; const n = P.num(r[i]); if (!n) return; m[ar] = (m[ar] || 0) + n; });
+      P.rowsOf(ff).forEach(r => { const ar = String(r[c.iPA] || "").trim(); if (!ar || (a && ar.toLowerCase() !== a)) return; const n = I.reduce((s, i) => s + P.num(r[i]), 0); if (!n) return; m[ar] = (m[ar] || 0) + n; });
       Object.entries(m).forEach(([ar, n]) => {
         const as = sc.filter(r => String(r.a || "").toLowerCase() === ar.toLowerCase()).reduce((s, r) => s + (r.q || 0), 0);
         const zz = (ar.match(/^p\d+\s*-\s*([a-z])/i) || [])[1] || "";
