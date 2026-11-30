@@ -5126,45 +5126,48 @@ body.od-stats-closed #stats{display:none}
 #odBar{display:flex;align-items:center;gap:8px;padding:4px 20px 2px;flex-wrap:wrap}
 #odStatsBtn{flex:none;height:30px;padding:0 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:var(--panel,#fff);color:var(--sub,#64748b);font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap}
 #odStatsBtn:hover{color:var(--txt,#0f172a);border-color:#94a3b8}
-#odCpt{display:flex;flex:1 1 0;min-width:0;flex-wrap:wrap;align-items:stretch;gap:5px;margin:0;height:44px;overflow:hidden;cursor:pointer;white-space:nowrap}
+#odCpt,.od-cptm{display:flex;flex:1 1 0;min-width:0;align-items:stretch;gap:5px;margin:0;height:44px;overflow:hidden;cursor:pointer;white-space:nowrap}
+.od-cptm{margin:0 0 14px}
+:is(#odCpt,.od-cptm) .tl{position:relative;flex:1 1 0;min-width:0;height:44px;overflow:hidden}
+:is(#odCpt,.od-cptm) .tl > .cc{position:absolute;top:0;width:208px;transition:left 1.2s linear}
+:is(#odCpt,.od-cptm) .nowl{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #0f172a;z-index:2;pointer-events:none}
+:is(#odCpt,.od-cptm) .nowl span{position:absolute;top:0;left:-19px;width:38px;text-align:center;background:#0f172a;color:#fff;font-size:9px;font-weight:800;border-radius:7px;font-family:ui-monospace,Menlo,monospace;line-height:13px}
+:is(#odCpt,.od-cptm) .cc.pst{background:#f8fafc}
+:is(#odCpt,.od-cptm) .cc .v small{font-size:9px;margin-left:3px}
 #odCpt:empty{display:none}
-#odCpt .ct{display:flex;flex-direction:column;justify-content:center;height:44px;box-sizing:border-box;padding:0 10px;font-size:11px;font-weight:800;color:#fff;background:#0f766e;line-height:1.25;border-radius:8px}
-#odCpt .ct small{font-size:9.5px;font-weight:700;opacity:.85}
-#odCpt .cc{display:flex;align-items:center;gap:8px;height:44px;box-sizing:border-box;padding:2px 8px;background:var(--panel,#fff);border:1px solid var(--line,#e5e7eb);border-radius:8px;line-height:1.2}
-#odCpt .cc .cl{display:flex;flex-direction:column;justify-content:center;min-width:54px}
-#odCpt .cc .pb{display:flex;flex-direction:column;gap:3px;width:84px}
-#odCpt .cc .pb div{display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:3px;font-size:8.5px;font-weight:800;color:#64748b;font-family:ui-monospace,Menlo,monospace}
-#odCpt .cc .pb s{display:block;height:6px;border-radius:3px;background:#e5e7eb;overflow:hidden;text-decoration:none}
-#odCpt .cc .pb s i{display:block;height:100%;border-radius:3px}
-#odCpt .cc .pb b{font-size:9.5px;color:#0f172a;min-width:18px;text-align:right}
-#odCpt .cc .pb .no{color:#cbd5e1}
-#odCpt .cc .l{font-size:9.5px;font-weight:700;color:#64748b}
-#odCpt .cc .v{font-size:10px;color:#94a3b8;font-family:ui-monospace,Menlo,monospace;text-align:right}
-#odCpt .cc .v b{font-size:14px;font-weight:900;color:#0f172a}
-#odCpt .cc .a{font-size:9.5px;font-weight:700;color:#0369a1;text-align:right;font-family:ui-monospace,Menlo,monospace}
-#odCpt .cc .a em{font-style:normal;font-family:inherit;margin-right:3px;padding:0 3px;border-radius:3px;background:#e0f2fe}
-#odCpt .cc.next{background:#fff7ed}
-#odCpt .cc:hover{background:#f1f5f9}
-#odCpt .ct small.at{font-size:9px;opacity:.85;font-family:ui-monospace,Menlo,monospace;margin-top:1px}
-#odCpt .ct small.at.old{background:#dc2626;border-radius:3px;padding:0 3px;opacity:1}
-#odCpt .cc.sel{background:#eef2ff !important;box-shadow:inset 0 0 0 2px #4f46e5;opacity:1 !important}
-#odCpt .cc.sel .l,#odCpt .cc.sel .v b{color:#4338ca !important}
-#odCpt .cc.sel .l::after{content:" ✕";font-size:9px}
-body.od-focus #odCpt .cc:not(.sel){opacity:.45}
-body.od-focus .ftab .od-badge{background:#4f46e5 !important;color:#fff !important;box-shadow:0 0 0 2px #c7d2fe;animation:odPulse 1.2s ease-out 2}
-body.od-focus .ftab .od-badge.z0{background:#e2e8f0 !important;color:#94a3b8 !important;box-shadow:none;animation:none}
+:is(#odCpt,.od-cptm) .ct{display:flex;flex-direction:column;justify-content:center;height:44px;box-sizing:border-box;padding:0 10px;font-size:11px;font-weight:800;color:#fff;background:#0f766e;line-height:1.25;border-radius:8px}
+:is(#odCpt,.od-cptm) .ct small{font-size:9.5px;font-weight:700;opacity:.85}
+:is(#odCpt,.od-cptm) .cc{display:flex;align-items:center;gap:8px;height:44px;box-sizing:border-box;padding:2px 8px;background:var(--panel,#fff);border:1px solid var(--line,#e5e7eb);border-radius:8px;line-height:1.2}
+:is(#odCpt,.od-cptm) .cc .cl{display:flex;flex-direction:column;justify-content:center;min-width:54px;flex:1 1 0;overflow:hidden}
+:is(#odCpt,.od-cptm) .cc .l{overflow:hidden;text-overflow:ellipsis}
+:is(#odCpt,.od-cptm) .cc .pb{display:flex;flex-direction:column;gap:3px;width:84px}
+:is(#odCpt,.od-cptm) .cc .pb div{display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:3px;font-size:8.5px;font-weight:800;color:#64748b;font-family:ui-monospace,Menlo,monospace}
+:is(#odCpt,.od-cptm) .cc .pb s{display:block;height:6px;border-radius:3px;background:#e5e7eb;overflow:hidden;text-decoration:none}
+:is(#odCpt,.od-cptm) .cc .pb s i{display:block;height:100%;border-radius:3px}
+:is(#odCpt,.od-cptm) .cc .pb b{font-size:9.5px;color:#0f172a;min-width:18px;text-align:right}
+:is(#odCpt,.od-cptm) .cc .pb .no{color:#cbd5e1}
+:is(#odCpt,.od-cptm) .cc .l{font-size:9.5px;font-weight:700;color:#64748b}
+:is(#odCpt,.od-cptm) .cc .v{font-size:10px;color:#94a3b8;font-family:ui-monospace,Menlo,monospace;text-align:right}
+:is(#odCpt,.od-cptm) .cc .v b{font-size:14px;font-weight:900;color:#0f172a}
+:is(#odCpt,.od-cptm) .cc .a{font-size:9.5px;font-weight:700;color:#0369a1;text-align:right;font-family:ui-monospace,Menlo,monospace}
+:is(#odCpt,.od-cptm) .cc .a em{font-style:normal;font-family:inherit;margin-right:3px;padding:0 3px;border-radius:3px;background:#e0f2fe}
+:is(#odCpt,.od-cptm) .cc.next{background:#fff7ed}
+:is(#odCpt,.od-cptm) .cc:hover{background:#f1f5f9}
+:is(#odCpt,.od-cptm) .ct small.at{font-size:9px;opacity:.85;font-family:ui-monospace,Menlo,monospace;margin-top:1px}
+:is(#odCpt,.od-cptm) .ct small.at.old{background:#dc2626;border-radius:3px;padding:0 3px;opacity:1}
+:is(#odCpt,.od-cptm) .cc.sel{background:#eef2ff !important;box-shadow:inset 0 0 0 2px #4f46e5;opacity:1 !important}
+:is(#odCpt,.od-cptm) .cc.sel .l,:is(#odCpt,.od-cptm) .cc.sel .v b{color:#4338ca !important}
+:is(#odCpt,.od-cptm) .cc.sel .l::after{content:" ✕";font-size:9px}
+body.od-focus .ftab .od-badge:not(.z0){background:#4f46e5 !important;color:#fff !important;box-shadow:0 0 0 2px #c7d2fe;animation:odPulse 1.2s ease-out 2}
 body.od-focus .od-chip{background:#4f46e5 !important;border-color:#4f46e5 !important;color:#fff !important;box-shadow:0 0 0 2px #c7d2fe}
 body.od-focus .od-chip .on,body.od-focus .od-chip .ol,body.od-focus .od-chip .os,body.od-focus .od-chip .os b{color:#fff !important}
 body.od-focus .x-pz > .od-z{background:#4f46e5 !important;color:#fff !important;font-size:14px;height:20px;box-shadow:0 0 0 2px #c7d2fe;animation:odPulse 1.2s ease-out 2}
 body.od-focus .x-pz.od-hit{outline:2px solid #4f46e5;outline-offset:-1px;background:#eef2ff !important}
-body.od-focus .x-pz:not(.od-hit) .zl{opacity:.4}
 body.od-focus .x-ftag .od-ft b{color:#4338ca !important;font-size:16px}
 @keyframes odPulse{0%{box-shadow:0 0 0 0 rgba(79,70,229,.7)}100%{box-shadow:0 0 0 8px rgba(79,70,229,0)}}
-#odCpt .cc.next .l,#odCpt .cc.next .v b{color:#c2410c}
-#odCpt .cc.late{background:#fef2f2}
-#odCpt .cc.late .l,#odCpt .cc.late .v b{color:#dc2626}
-#odCpt .cc.zero .v b{color:#cbd5e1}
-#odCpt .cc.done{opacity:.55}
+:is(#odCpt,.od-cptm) .cc.next .l,:is(#odCpt,.od-cptm) .cc.next .v b{color:#c2410c}
+:is(#odCpt,.od-cptm) .cc.late{background:#fef2f2}
+:is(#odCpt,.od-cptm) .cc.late .l,:is(#odCpt,.od-cptm) .cc.late .v b{color:#dc2626}
 #odStatsBtn{align-self:stretch;height:auto !important}
 .x-nbar.od-in{margin:0 0 0 auto !important;padding:3px 6px 3px 10px !important;gap:6px !important;flex-wrap:nowrap !important;white-space:nowrap;font-size:11.5px !important;align-self:stretch;min-width:0}
 .x-nbar.od-in b{font-size:12.5px !important}
@@ -5174,9 +5177,8 @@ body.od-focus .x-ftag .od-ft b{color:#4338ca !important;font-size:16px}
 #odFut{flex:none;align-self:stretch;display:flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:var(--panel,#fff);font-size:11.5px;font-weight:700;color:var(--txt,#0f172a);cursor:pointer;user-select:none;white-space:nowrap}
 #odFut input{width:16px;height:16px;margin:0;cursor:pointer;accent-color:#0f766e}
 #odFut.off{color:#64748b}
-#odCpt .cc.excl{opacity:.35}
-#odCpt .sep{display:none !important;align-items:center;padding:0 6px;writing-mode:vertical-rl;font-size:9.5px;font-weight:800;color:#64748b;background:#f1f5f9;border-left:2px dashed #94a3b8;letter-spacing:1px}
-#odCpt .cc.out{background:#f8fafc}
+:is(#odCpt,.od-cptm) .sep{display:none !important;align-items:center;padding:0 6px;writing-mode:vertical-rl;font-size:9.5px;font-weight:800;color:#64748b;background:#f1f5f9;border-left:2px dashed #94a3b8;letter-spacing:1px}
+:is(#odCpt,.od-cptm) .cc.out{background:#f8fafc}
 .od-cpt-mini{display:inline-flex;flex-wrap:wrap;gap:3px;font-size:11px;font-weight:700;color:#475569}
 .od-cpt-mini span{border:1px solid #cbd5e1;border-radius:5px;padding:0 5px;background:#fff;white-space:nowrap}
 .od-cpt-mini span b{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#0f172a;margin-left:3px}
@@ -5515,23 +5517,53 @@ window.ODR = (function(){
     const M = metric();
     document.body.classList.toggle("od-focus", !!M.focus);
     if (futEl){ futEl.style.display = ""; const on = (M.baseKey || M.key) !== "__today"; futEl.querySelector("input").checked = on; futEl.classList.toggle("off", !on); }
-    // 1段にまとめる：1フロア表示は「そのフロア／全体」、全フロア表示は「全体」だけ
-    const single = viewMode !== "multi", fr = single ? rowsOf(curFloor) : null, al = allRows();
     el.title = "CPTを押すと、そのCPTの数だけで盤面を強調（もう一度押すと解除）。左の「CPT」を押すと詳細";
-    el.onclick = ev => { const cc = ev.target.closest(".cc"); if (cc && cc.dataset.k) setFocus(cc.dataset.k); else open(); };
-    // 3行：CPT名／数（1フロア表示は「そのフロア／全体」）／Air の数（Pick Area が _air のもの）
+    el.onclick = ev => cptClick(ev, true);
+    el.innerHTML = stripHtml();
+  }
+  function cptClick(ev, openOnCt){
+    const cc = ev.target.closest(".cc");
+    if (cc && cc.dataset.k) setFocus(cc.dataset.k); else if (openOnCt && ev.target.closest(".ct,#odCpt")) open();
+  }
+  /* CPT の帯（盤面の上とオーダー画面で共通）
+     進捗モニターと同じく、時間が進むと CPT が右から左へ流れる。点線＝いま。
+     左端に CPT（取得時刻）と Passed（過ぎた分の合計）を固定。点線より左は過ぎたCPT（Rodeo の数）。 */
+  const SLOT = 214, NOWX = 214;
+  function stripHtml(){
+    const L = cpts(); if (!L.length) return "";
+    const M = metric();
+    const single = viewMode !== "multi", fr = single ? rowsOf(curFloor) : null, al = allRows();
     const c = cols(), isAir = r => /_air/i.test(String(r[c.iPA] || ""));
     const fa = single ? fr.filter(isAir) : null, aa = al.filter(isAir);
-    const firstOut = L.findIndex(x => !x.inShift);
-    el.innerHTML = `<div class="ct" style="${single ? `background:hsl(${floorHue(curFloor)},55%,42%)` : ""}">CPT<small>${single ? esc(curFloor) + "／全体" : "全体"}</small>${(() => { const F = curFlow(), at = F ? F.at : data.at; if (!at) return ""; const m = Math.floor((Date.now() - at) / 60000); return `<small class="at${m >= 3 ? " old" : ""}" title="${src === "rodeo" ? "全体の数は Rodeo（30秒ごと）、フロアの数は Rodeo の明細（2分ごと）" : "C4"}">${src === "rodeo" ? "Rodeo" : "C4"} ${hm(at)}</small>`; })()}</div>` + L.map((x, k) => {
-      const fv = flowNp(x), a = fv != null ? fv : cptSum(al, x.i), v = single ? cptSum(fr, x.i) : a;
-      const av = single ? cptSum(fa, x.i) : cptSum(aa, x.i), aA = cptSum(aa, x.i);
-      return `<div class="cc ${cptCls(x, v)}${M.idx.includes(x.i) ? "" : " excl"}${x.inShift ? "" : " out"}${M.focus && M.focus.i === x.i ? " sel" : ""}" data-k="${esc(pkKey(x.i))}" title="${esc(x.h.replace(/\n/g, " "))}${single ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}（Air ${nf(aA)}）`}\n押すと、このCPTの数だけで盤面を強調（もう一度押すと解除）">`
+    const card = (x, pos) => {
+      const named = x.i >= 0;
+      const fv = flowNp(x), a = fv != null ? fv : named ? cptSum(al, x.i) : 0, v = !single ? a : named ? cptSum(fr, x.i) : null;
+      const av = named ? (single ? cptSum(fa, x.i) : cptSum(aa, x.i)) : null, aA = named ? cptSum(aa, x.i) : null;
+      const k = named ? pkKey(x.i) : "";
+      return `<div class="cc ${named ? cptCls(x, v == null ? a : v) : "pst"}${M.focus && M.focus.i === x.i && named ? " sel" : ""}" data-k="${esc(k)}"${pos != null ? ` style="left:${pos.toFixed(0)}px"` : ""} title="${esc((x.h || x.label).replace(/\n/g, " "))}${single && v != null ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}${aA != null ? `（Air ${nf(aA)}）` : ""}`}${named ? "\n押すと、このCPTの数だけで盤面を強調（もう一度押すと解除）" : "\n過ぎたCPT（Rodeo の数）"}">`
         + `<span class="cl"><span class="l">${esc(x.label)}${x.next ? "・" + leftTxt(x) : ""}</span>`
-        + `<span class="v"><b>${nf(v)}</b>${single ? `／${nf(a)}` : ""}</span>`
-        + `<span class="a"><em>Air</em>${nf(av)}${single ? `／${nf(aA)}` : ""}</span></span>` + pbHtml(x) + `</div>`;
-    }).join("");
+        + `<span class="v"><b>${nf(v == null ? a : v)}</b>${single && v != null ? `／${nf(a)}` : single ? "<small>全体</small>" : ""}</span>`
+        + (av != null ? `<span class="a"><em>Air</em>${nf(av)}${single ? `／${nf(aA)}` : ""}</span>` : `<span class="a"></span>`) + `</span>` + pbHtml(x) + `</div>`;
+    };
+    // 流れる部分：名前つきの CPT（1st…）と、点線より左の過ぎた CPT（Rodeo の flow から）、最後に Future
+    const now = Date.now(), mk = t => Math.floor(t / 60000);
+    const named = L.filter(x => x.t && !/passed|future/i.test(x.h)), fut = L.find(x => /future/i.test(x.h)), pas = L.find(x => /passed/i.test(x.h));
+    const F = curFlow(), past = [];
+    if (F) F.flow.filter(f => f.t && f.t < now && f.t > now - 6 * 3600000 && !named.some(x => mk(x.t) === mk(f.t)))
+      .forEach(f => past.push({t: f.t, label: hm(f.t), h: "", i: -1}));
+    const seq = past.concat(named).sort((a, b) => a.t - b.t);
+    let ip = -1; seq.forEach((x, n) => { if (x.t <= now) ip = n; });
+    const fNow = ip < 0 ? -0.5 : ip + 1 >= seq.length ? ip + 0.5 : ip + (now - seq[ip].t) / (seq[ip + 1].t - seq[ip].t);
+    const X = n => NOWX + (n - fNow) * SLOT - SLOT / 2;
+    let tl = seq.map((x, n) => X(n) > -SLOT && X(n) < 4000 ? card(x, X(n)) : "").join("");
+    if (fut) tl += card(fut, X(seq.length));
+    const ctT = (() => { const at = F ? F.at : data.at; if (!at) return ""; const m = Math.floor((now - at) / 60000); return `<small class="at${m >= 3 ? " old" : ""}" title="${src === "rodeo" ? "全体の数は Rodeo（30秒ごと）、フロアの数は Rodeo の明細（2分ごと）" : "C4"}">${src === "rodeo" ? "Rodeo" : "C4"} ${hm(at)}</small>`; })();
+    return `<div class="ct" style="${single ? `background:hsl(${floorHue(curFloor)},55%,42%)` : ""}">CPT<small>${single ? esc(curFloor) + "／全体" : "全体"}</small>${ctT}</div>`
+      + (pas ? card(pas) : "")
+      + `<div class="tl"><div class="nowl" style="left:${NOWX}px"><span>${hm(now)}</span></div>${tl}</div>`;
   }
+  // 時間とともに流れるように、30秒ごとに帯だけ描き直す
+  setInterval(() => { try { const e = document.getElementById("odCpt"); if (e && data && odShow()) e.innerHTML = stripHtml(); const m = document.getElementById("odCptM"); if (m) m.innerHTML = stripHtml(); } catch (e) {} }, 30000);
   function allRows(){ if (!data || !data.floors) return []; return FLOORS.flatMap(f => (data.floors[f] && data.floors[f].rows) || []); }
   const rowsOf = f => (data && data.floors && data.floors[f] && data.floors[f].rows) || [];
 
@@ -5726,6 +5758,7 @@ window.ODR = (function(){
       <label>数える列 <select onchange="ODR.setCol(this.value)">${opt}</select></label>
       <span>配置は <b>${esc(curShift)}</b> で計算</span>
     </div>`;
+    h += `<div class="od-cptm" id="odCptM" title="CPTを押すと、そのCPTの数だけで強調（もう一度押すと解除）">${stripHtml()}</div>`;
     h += `<div class="od-kpis">
       <div class="od-kpi"><div class="l">全体オーダー（${esc(S.m.label)}）</div><div class="v">${nf(S.total)}</div></div>
       <div class="od-kpi od-pkp" data-pkp="" title="押すと、今ピックが付与されている人の一覧（Picking Console 連携）"><div class="l">Pick 配置 <small style="color:#94a3b8">▼ 付与中の人</small></div><div class="v">${S.hc}<small>名</small></div><div class="s">LH ${fmtLHval(S.lh)}h</div></div>
@@ -5789,6 +5822,7 @@ window.ODR = (function(){
     h += `</div>`;
     const st = body.scrollTop;
     body.innerHTML = h;
+    const cm = document.getElementById("odCptM"); if (cm) cm.onclick = ev => cptClick(ev, false);
     body.scrollTop = st;
   }
 
