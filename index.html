@@ -6332,7 +6332,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const here = Object.entries(pk).filter(([u, p]) => !by[u] && p.a && (a ? String(p.pa || "").toLowerCase() === a : (f ? p.f === f : true))).map(([u, p]) => Object.assign({u}, p));
     h += `<div class="tiles"><div class="t"><div class="l">残り（${srcName()}）</div><div class="v">${nf(v)}</div></div>
       <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(asq)}</div></div>
-      <div class="t un${v - asq > 0 ? " ng" : ""}" data-un title="押すと未付与の内訳"><div class="l">未付与 <small>▼ 内訳</small></div><div class="v">${nf(Math.max(0, v - asq))}</div></div></div>`;
+      <div class="t un${v - asq > 0 ? " ng" : ""}" data-un title="押すと未付与の商品（Rodeo の商品リスト）へ"><div class="l">未付与 <small>▼ 詳細</small></div><div class="v">${nf(Math.max(0, v - asq))}</div></div></div>`;
     h += unBlock(f, key, a, sc, pk);
     const row = (u, q, areas) => {
       const p = pk[u] || {}, per = personOf(u), off = !p.a;
@@ -6357,7 +6357,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     el.innerHTML = h;
     const tile = el.querySelector("[data-un]"), box = el.querySelector("#pkUn");
     if (tile && box) tile.classList.toggle("open", !box.hidden);
-    if (tile && box) tile.onclick = () => { box.hidden = !box.hidden; unHide = box.hidden; tile.classList.toggle("open", !box.hidden); if (!box.hidden) box.scrollIntoView({block:"nearest", behavior:"smooth"}); };
+    if (tile && box) tile.onclick = () => { box.hidden = false; unHide = false; tile.classList.add("open"); const it = el.querySelector("#pkItems"); (it || box).scrollIntoView({block:"start", behavior:"smooth"}); if (it) loadItems(); };
   }
   // 未付与の内訳：C4 の残りを Pick Area ごとに出し、スキャナー内（付与済み）を引いた数と、そのエリア・フロアで今ピックしている人を並べる
   function c4Col(key){
@@ -6373,18 +6373,55 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     ((live && live.scb) || []).forEach(x => { const k = x.b + "|" + minKey(x.t); inSc[k] = (inSc[k] || 0) + (x.q || 0); });
     const m = {};
     (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).forEach(it => {
-      const [t, bin, area, q, cls, pp] = Array.isArray(it) ? it : Object.values(it);
+      const arr = Array.isArray(it) ? it : Object.values(it), [t, bin, area, q, cls, pp] = arr;
       const fl = ((String(bin).match(/^P-(\d+)-/) || [])[1] || "") + "F";
       if (f && fl !== f) return;
       if (a && String(area).toLowerCase() !== a) return;
       if (!(t === 0 ? keyMatch(Date.now() - 1, key) || key === "passed" : keyMatch(t, key))) return;
       const k = bin + "|" + minKey(t);
-      const o = m[k] || (m[k] = {bin, t, area, f:fl, n:0, cls:0, pp});
+      const o = m[k] || (m[k] = {bin, t, area, f:fl, n:0, cls:0, pp, items:[]});
       o.n += Number(q) || 0; o.cls = Math.max(o.cls, Number(cls) || 0);
+      if (arr.length > 6) o.items.push({q: Number(q) || 0, pp, sid: arr[6], sidH: arr[7], fn: arr[8], fnH: arr[9], ex: arr[10], binH: arr[11], pri: arr[12], wp: arr[13], dw: arr[14], bin, cls: Number(cls) || 0});
     });
     return Object.values(m).map(o => { const as = Math.min(o.n, inSc[o.bin + "|" + minKey(o.t)] || 0); return Object.assign(o, {as, un:o.n - as}); })
       .filter(o => o.un > 0).sort((x, y) => (x.cls === 2) - (y.cls === 2) || String(x.bin).localeCompare(String(y.bin)));
   }
+  // Rodeo の商品リストと同じ並び・同じリンクで、未付与のビンの商品を出す
+  const RODEO = "https://rodeo.fe.aftx.amazonoperations.app";
+  (() => { const st = document.createElement("style"); st.textContent = "#pklDrill .pk-load{border:1px solid #2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700;border-radius:6px;padding:4px 10px;cursor:pointer;font-family:inherit;font-size:12px}#pklDrill .pk-load:hover{background:#dbeafe}"; document.head.appendChild(st); })();
+  const rlink = (h, t) => h ? `<a href="${esc(/^https?:/.test(h) ? h : RODEO + h)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
+  // 未付与の商品：常には送らず、押したときだけマスタPCの Rodeo 画面に読んでもらう（rodeoReq → rodeoRes）
+  let itemReq = null, itemOff = null, itemTimer = null;
+  const myPc = (() => { try { let v = localStorage.getItem("pkl_pc"); if (!v){ v = Math.random().toString(36).slice(2, 10); localStorage.setItem("pkl_pc", v); } return v; } catch (e) { return "pc" + Date.now(); } })();
+  function itemTable(B){
+    const U = B.filter(b => b.un > 0);
+    itemReq = U.length ? {bins: U.map(b => b.bin), ts: [...new Set(U.map(b => Number(b.t) || 0))], n: U.length} : null;
+    if (!itemReq) return "";
+    return `<h4 id="pkItems">未付与の商品（Rodeo の商品リスト）</h4><div id="pkItemsBody"><button type="button" class="pk-load" data-load>Rodeo から商品を読み込む（${U.length}ビン）</button><span class="note" style="margin-left:8px">未付与のカードを押しても読み込みます</span></div>`;
+  }
+  function itemRows(L){
+    if (!L.length) return `<div class="note">該当する商品が Rodeo の商品リストに見つかりませんでした（すでにピックされた可能性があります）。</div>`;
+    return `<table><thead><tr><th>発送ID</th><th>FN SKU</th><th>発送予定日</th><th>スキャン可能なID</th><th>Process Path</th><th>Pick Priority</th><th style="text-align:right">数量</th><th>Work Pool</th><th>Dwell Time</th></tr></thead><tbody>` +
+      L.map(x => `<tr${/NonPickable/i.test(x.wp) ? ' class="off"' : ""}><td class="c">${rlink(x.sidHref, x.sid)}</td><td class="c">${rlink(x.fnHref, x.fn)}</td><td class="c">${esc(x.ex)}</td><td class="c" style="font-weight:700">${rlink(x.idHref, x.id)}</td><td class="c">${esc(x.pp)}</td><td>${esc(x.pri)}</td><td class="q">${nf(x.q)}</td><td class="c" style="font-size:11px">${esc(x.wp)}</td><td style="${dwCls(x.dw)}">${esc(x.dw)}</td></tr>`).join("") +
+      `</tbody></table><div class="note">・押したときに Rodeo の商品リストから読んだ内容です（未付与のビンに入っている商品。同じビンの一部がスキャナーに入っている場合も、ビンの商品はすべて出します）。リンクは Rodeo と同じ先を開きます。</div>`;
+  }
+  function loadItems(){
+    const body = document.getElementById("pkItemsBody"), r = R(); if (!body || !itemReq || !r) return;
+    const rid = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    body.innerHTML = `<div class="note">読み込み中…（マスタPCの Rodeo 画面が商品リストを読んでいます。数秒〜20秒ほど）</div>`;
+    if (itemOff) { try { itemOff(); } catch (e) {} itemOff = null; }
+    clearTimeout(itemTimer);
+    itemOff = r.onValue(r.rRef("rodeoRes/" + myPc), s => {
+      const v = s.val(); if (!v || v.rid !== rid) return;
+      clearTimeout(itemTimer); if (itemOff) { try { itemOff(); } catch (e) {} itemOff = null; }
+      const b = document.getElementById("pkItemsBody"); if (!b) return;
+      const L = v.items ? (Array.isArray(v.items) ? v.items : Object.values(v.items)) : [];
+      b.innerHTML = `<div class="note">${hm(v.at)} に Rodeo から取得（${esc(v.sender || "")}）　<button type="button" class="pk-load" data-load>もう一度読む</button></div>` + (v.err ? `<div class="note" style="color:#dc2626">一部読めませんでした：${esc(v.err)}</div>` : "") + itemRows(L);
+    });
+    itemTimer = setTimeout(() => { const b = document.getElementById("pkItemsBody"); if (b && /読み込み中/.test(b.textContent)) b.innerHTML = `<div class="note" style="color:#dc2626">返事がありません。マスタPCで Rodeo の ExSD 画面（sheetsync-22 以降）が開いているか確認してください。　<button type="button" class="pk-load" data-load>もう一度読む</button></div>`; }, 25000);
+    r.set(r.rRef("rodeoReq/" + myPc), {rid, at: Date.now(), bins: itemReq.bins.slice(0, 300), ts: itemReq.ts}).catch(e => { body.innerHTML = `<div class="note" style="color:#dc2626">依頼を書き込めませんでした（${esc(e.message || e)}）</div>`; });
+  }
+  document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pklDrill [data-load]")) loadItems(); });
   let unHide = false;   // 未付与の内訳：最初から開いておく（閉じたらこの画面を開き直すまで閉じたまま）
   function unBlock(f, key, a, sc, pk){
     const P = c4(), i = c4Col(key);
@@ -6412,7 +6449,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         `<td>${r.inArea.length ? names(r.inArea) : `<span class="tag">いない</span>${r.onFloor ? `<span style="font-size:11px;color:#64748b">　${r.f}でピック中 ${r.onFloor}人</span>` : ""}`}</td><td>${r.inZone.length ? names(r.inZone) : "-"}</td>${B && !a ? (() => { const L = B.filter(b => String(b.area).toLowerCase() === r.ar.toLowerCase() && b.f === r.f); return `<td class="c" title="${esc(L.map(b => b.bin + " " + b.un).join("\n"))}">${L.slice(0, 3).map(b => esc(b.bin)).join("<br>")}${L.length > 3 ? `<br><span style="color:#64748b">ほか ${L.length - 3}ビン</span>` : L.length ? "" : "-"}</td>`; })() : ""}</tr>`).join("") +
       `</tbody></table>` +
       (B && a ? (B.length ? `<h4>未付与のビン（${B.filter(b => b.cls !== 2).length}ビン・${nf(B.filter(b => b.cls !== 2).reduce((s, b) => s + b.un, 0))}個${B.some(b => b.cls === 2) ? `／NonPick ${nf(B.filter(b => b.cls === 2).reduce((s, b) => s + b.un, 0))}個` : ""}）</h4><table><thead><tr><th>ビン</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>区分</th><th>Process Path</th></tr></thead><tbody>` +
-        B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${esc(b.bin)}</td><td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:#dc2626">${nf(b.un)}</td><td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") + `</tbody></table>`
+        B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${rlink(b.items[0] && b.items[0].binH, b.bin)}</td><td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:#dc2626">${nf(b.un)}</td><td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") + `</tbody></table>` + itemTable(B)
         : `<div class="note">未付与のビンはありません。</div>`) : "") +
       (!B ? `<div class="note">ビンの一覧は、Rodeo の進捗管理シート送信（sheetsync-15）が動くと出ます。</div>` : "") +
       `<div class="note">・未付与＝Rodeoの残り − スキャナーに入っている数。まだ誰のスキャナーにも入っていない分です。<br>・「いない」のエリアは、そのエリアでピックしている人がいないため、このままでは付与されにくいところです。<br>・ビンの「NonPick」は Rodeo の NonPickable（キャンセルなどの理由でピックできない分）。オーダー（残り）には含まれますが、未付与のビンの個数には入れていません。</div></div>`;
@@ -6489,7 +6526,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     return h => { el.innerHTML = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3>${srcLine().replace("　／", "")}<button data-x title="閉じる">×</button></div>${h}</div>`; };
   }
   const inTs = (t, ts) => ts.some(x => (x === 0 && !t) || (x && t && minKey(x) === minKey(t)));
-  const dwCls = d => { const h = (String(d).match(/(\d+)\s*d/) ? +RegExp.$1 * 24 : 0) + (String(d).match(/(\d+)\s*h/) ? +String(d).match(/(\d+)\s*h/)[1] : 0); return h >= 4 ? "color:#dc2626;font-weight:800" : h >= 2 ? "color:#c2410c;font-weight:700" : ""; };
+  const dwCls = d0 => { const d = String(d0 || "").normalize("NFKC"); const h = (String(d).match(/(\d+)\s*d/) ? +RegExp.$1 * 24 : 0) + (String(d).match(/(\d+)\s*h/) ? +String(d).match(/(\d+)\s*h/)[1] : 0); return h >= 4 ? "color:#dc2626;font-weight:800" : h >= 2 ? "color:#c2410c;font-weight:700" : ""; };
   function rfTotes(ts, label, v){
     const P = c4(), T = ((P && P.data && P.data.totes) || []).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(x[0], ts));
     const show = popup(`Scan待ち　${label}　${nf(v)}個`);
