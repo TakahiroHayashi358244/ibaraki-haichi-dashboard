@@ -5399,12 +5399,16 @@ window.ODR = (function(){
     const X = window.X_NEXT, s = X && (X.on ? X.nextDate && X.nextDate() : X.today && X.today());
     const d = s ? new Date(s + "T00:00:00") : new Date(); d.setHours(0, 0, 0, 0); return d;
   }
+  // シフトの区切り。選んでいるシフトの区切りをもう過ぎていれば、次のシフトの区切り（12時間後）にする
+  //   例：日勤の画面のまま 20:00 を過ぎたら、翌朝 8:00（夜勤）までのCPTをシフト内として数える
   function shiftCut(){
     const d = planDate();
     d.setHours(curShift === "夜勤" ? 8 : 20, 0, 0, 0);
-    return d.getTime();
+    let t = d.getTime(); const now = Date.now();
+    while (t < now) t += 12 * 3600000;
+    return t;
   }
-  const shiftCutTxt = () => { const d = planDate(); return `${curShift === "夜勤" ? "夜勤" : "日勤"}〜${d.getMonth() + 1}/${d.getDate()} ${curShift === "夜勤" ? "8:00" : "20:00"}`; };
+  const shiftCutTxt = () => { const t = shiftCut(), d = new Date(t), nt = d.getHours() === 8; return `${nt ? "夜勤" : "日勤"}〜${d.getMonth() + 1}/${d.getDate()} ${nt ? "8:00" : "20:00"}`; };
   function cpts(){
     const c = cols(), now = Date.now(), cut = shiftCut();
     const list = c.nums.map(i => {
@@ -6177,6 +6181,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .chip:hover{background:#334155}
 #pklModal .chip.on{background:#f59e0b;color:#0f172a}
 #pklModal .chip.past{color:#fca5a5}
+#pklModal .chip.on.past{color:#7f1d1d}
 #pklModal .chip small{margin-left:5px;font-size:11px;color:#fdba74}#pklModal .chip.on small{color:#0f172a}
 #pklModal .sp{flex:1}
 #pklModal .src{flex:none;font-size:11px;color:#cbd5e1;font-weight:700;line-height:1.3;text-align:right}
