@@ -6036,7 +6036,18 @@ window.PKL = (function(){
   const FLOORS = ["6F", "5F", "4F", "3F", "2F"];
   const AUTO_TAG = "自動(ピック)";
 
-  let rbins = null, rissues = null;   // rodeoIssues：Scan不可・ProblemSolving の商品   // Rodeo の残りのビン（rodeoBins：{at, items:[[t, bin, area, qty, cls, pp]]}）
+  let rbins = null, rissues = null, rtotes = null;
+  // 大きいデータ（ビン・トート・Scan不可の商品）は常に受け取らず、画面を開いたときだけ読む（Firebase の読み込み量を減らす）
+  const fetched = {};
+  const once = async p => { const r = R(); if (!r) return null; try { if (r.get) return (await r.get(r.rRef(p))).val(); } catch (e) {}
+    return new Promise(res => { let off = null, done = false; try { off = r.onValue(r.rRef(p), s => { if (done) return; done = true; res(s.val()); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); }); } catch (e) { res(null); } }); };
+  async function ensure(keys, force){
+    await Promise.all(keys.map(async k => {
+      if (!force && fetched[k] && Date.now() - fetched[k] < 20000) return;
+      const v = await once(k); fetched[k] = Date.now();
+      if (k === "rodeoBins") rbins = v; else if (k === "rodeoIssues") rissues = v; else if (k === "rodeoTotes") rtotes = v;
+    }));
+  }   // rodeoIssues：Scan不可・ProblemSolving の商品   // Rodeo の残りのビン（rodeoBins：{at, items:[[t, bin, area, qty, cls, pp]]}）
   let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = [], ready = false;   // sel：選んでいる CPT（t の文字列。複数可）／["all"]＝全CPT
   const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
   const pad = n => String(n).padStart(2, "0");
@@ -6380,7 +6391,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .msg{margin:12px 16px;padding:10px 12px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:13px}`;
     document.head.appendChild(s);
   }
-  function drill(f, key, area, label, v){
+  function drill(f, key, area, label, v){ ensure(["rodeoBins"]).then(() => drill0(f, key, area, label, v)); }
+  function drill0(f, key, area, label, v){
     drillCss(); rebuild(); loadRadio();
     let el = document.getElementById("pklDrill");
     if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); unHide = false; }
@@ -6606,8 +6618,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   const TCHK = "pkl_tote_chk";
   const getChk = () => { try { return new Set(JSON.parse(localStorage.getItem(TCHK) || "[]")); } catch (e) { return new Set(); } };
   const setChk = s => { try { localStorage.setItem(TCHK, JSON.stringify([...s].slice(-3000))); } catch (e) {} };
-  function rfTotes(ts, label, v){
-    const P = c4(), T = ((P && P.data && P.data.totes) || []).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(x[0], ts));
+  function rfTotes(ts, label, v, force){ ensure(["rodeoTotes"], force).then(() => rfTotes0(ts, label, v)); }
+  function rfTotes0(ts, label, v){
+    const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], T = (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(x[0], ts));
     const tot = T.reduce((s, x) => s + (Number(x[3]) || 1), 0), totT = new Set(T.map(x => String(x[1]))).size;
     const show = popup(`Pack待ち（Pick済み・未Pack）　${label}　合計 ${nf(tot || v)}注文・トート ${nf(totT)}`);
     const el = document.getElementById("pklDrill"); if (el) el.classList.add("wide");
@@ -6618,15 +6631,43 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
     const sum = "";
-    const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>カードを押すと「済」（もう一度で戻す）<button type="button" data-tclr>済をすべて解除</button></div>`;
+    const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>トートを押すと、いつ・誰が・どこでピックしたかを表示</div>`;
     const cols = fls.map(f => { const L = [...by[f].m.values()].sort((a, b) => b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
-      return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c${chk.has(o.id) ? " done" : ""}" data-tote="${esc(o.id)}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+      return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
-    box.querySelectorAll("[data-tote]").forEach(c => c.onclick = () => { const s = getChk(), id = c.dataset.tote; s.has(id) ? s.delete(id) : s.add(id); setChk(s); c.classList.toggle("done", s.has(id)); });
-    const clr = box.querySelector("[data-tclr]"); if (clr) clr.onclick = () => { setChk(new Set()); box.querySelectorAll(".tg-c.done").forEach(c => c.classList.remove("done")); };
+    box.querySelectorAll("[data-tote]").forEach(c => c.onclick = () => toteInfo(c));
+    // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
+    const dh = box.querySelector(".dh"); if (dh && !dh.querySelector("[data-rf2]")) { const b = document.createElement("button"); b.type = "button"; b.dataset.rf2 = "1"; b.className = "tg-rf"; b.textContent = "↻ 更新"; b.onclick = () => rfTotes(ts, label, v, true); dh.insertBefore(b, dh.querySelector("[data-x]")); }
+  }
+  // トートを押したとき：toteLog（Picking Console 連携が1分ごとに残す記録）から、いつ・誰が・どこで
+  function toteInfo(card){
+    const id = card.dataset.tote, r = R(), box = card.closest(".tg-col");
+    const old = card.nextElementSibling && card.nextElementSibling.classList.contains("tg-x") ? card.nextElementSibling : null;
+    if (old){ old.remove(); card.classList.remove("on"); return; }
+    card.classList.add("on");
+    const x = document.createElement("div"); x.className = "tg-x"; x.textContent = "読み込み中…"; card.after(x);
+    const now = live && live.pickers ? Object.entries(live.pickers).find(([u, p]) => p.c === id) : null;
+    const put = o => {
+      const name = o ? jpName(o.u, {n: o.n}) : "";
+      const f = (o && o.f) || ((id.match(/tsX(\d)F/i) || [])[1] ? (id.match(/tsX(\d)F/i)[1] + "F") : "");
+      x.innerHTML = o ? `<div><b>${esc(name)}</b><small>${esc(o.u)}</small>${now ? `<em>今もこのトートを使用中</em>` : ""}</div>` +
+        `<div>いつ：<b>${hm(o.s)}</b>${o.e && minKey(o.e) !== minKey(o.s) ? `〜<b>${hm(o.e)}</b>` : ""}</div>` +
+        `<div>どこで：<b>${esc(f)}</b> ${esc(String(o.as || o.pa || "").split(",").filter(Boolean).join("・"))}${o.l ? `　最後のロケ <b>${esc(o.l)}</b>` : ""}</div>`
+        : `<div class="nd">記録がありません（このトートを使っていた時間に Picking Console 連携 v1.2 が動いていなかった、または1分未満で使い終わった可能性があります）</div>`;
+    };
+    const k = id.replace(/[.#$\[\]\/]/g, "_");
+    if (!r){ put(null); return; }
+    once("toteLog/" + k).then(put, () => put(null));
   }
   (() => { const st = document.createElement("style"); st.textContent = `
+#pklDrill .dh button.tg-rf{color:#1e293b !important;font-size:12px !important;line-height:1.4 !important;width:auto !important;height:auto !important;flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:auto;margin-right:8px}
+#pklDrill .dh button.tg-rf + button{margin-left:0}
+#pklDrill .dh button.tg-rf:hover{background:#eff6ff;border-color:#2563eb}
+#pklDrill .tg-c.on{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb}
+#pklDrill .tg-x{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12.5px;line-height:1.6;margin:-2px 0 2px}
+#pklDrill .tg-x small{margin-left:6px;color:#64748b}#pklDrill .tg-x em{margin-left:8px;font-style:normal;background:#dcfce7;color:#166534;border-radius:4px;padding:0 6px;font-weight:800;font-size:11px}
+#pklDrill .tg-x .nd{color:#64748b}
 #pklDrill.wide .dk{width:96vw;max-width:1700px;box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
 #pklDrill .tg-sum .t{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px}
@@ -6649,7 +6690,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-c b{font-size:15px}
 #pklDrill .tg-c i{font-style:normal;text-align:center;border-radius:5px;font-size:12px;font-weight:800;padding:1px 0}
 #pklDrill .tg-c.done{background:#e6f4ea;color:#6b7280}#pklDrill .tg-c.done .id{text-decoration:line-through}#pklDrill .tg-c.done i{opacity:.5}`; document.head.appendChild(st); })();
-  function rfIssues(type, ts, label, v){
+  function rfIssues(type, ts, label, v){ ensure(["rodeoIssues"]).then(() => rfIssues0(type, ts, label, v)); }
+  function rfIssues0(type, ts, label, v){
     const L = ((rissues && rissues.items) ? (Array.isArray(rissues.items) ? rissues.items : Object.values(rissues.items)) : []).filter(x => x.type === type && inTs(x.t, ts));
     const show = popup(`${type === "Scanned" ? "Scan不可（Scanned）" : "ProblemSolving"}　${label}　${nf(v)}個`);
     if (!L.length){ show(`<div class="note" style="margin-top:12px">商品の明細がありません（Rodeo 送信が sheetsync-16 になると出ます）。</div>`); return; }
@@ -6658,7 +6700,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       L.map(x => `<tr><td class="c">${a(x.sid, x.sidHref)}</td><td class="c">${a(x.fn, x.fnHref)}</td><td class="c">${esc(x.ex)}</td><td class="c" style="font-weight:700">${a(x.id, x.idHref)}</td><td class="c">${esc(x.pp)}</td><td>${esc(x.pri)}</td><td class="q">${nf(x.q)}</td><td style="${dwCls(x.dw)}">${esc(x.dw)}</td></tr>`).join("") +
       `</tbody></table><div class="note">・Rodeo の商品リスト（Work Pool＝${type}）と同じ内容です。リンクは Rodeo と同じ先を開きます。</div>`);
   }
-  function rfNonPick(ts, label, v){
+  function rfNonPick(ts, label, v){ ensure(["rodeoBins"]).then(() => rfNonPick0(ts, label, v)); }
+  function rfNonPick0(ts, label, v){
     const L = (rbins && rbins.items ? (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)) : []).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => Number(x[4]) === 2 && inTs(x[0], ts));
     const show = popup(`NonPick　${label}　${nf(v)}個`);
     if (!L.length){ show(`<div class="note" style="margin-top:12px">NonPick のビンの明細がありません（この先12時間のCPTが対象です）。</div>`); return; }
@@ -6710,8 +6753,6 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (!r || !window.fbReady || typeof DB === "undefined"){ setTimeout(init, 1000); return; }
     ready = true;
     r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); });
-    r.onValue(r.rRef("rodeoBins"), s => { rbins = s.val(); });
-    r.onValue(r.rRef("rodeoIssues"), s => { rissues = s.val(); });
     r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
     loadRadio(); paint();
     setInterval(() => { loadRadio(); paint(); }, 60000);
