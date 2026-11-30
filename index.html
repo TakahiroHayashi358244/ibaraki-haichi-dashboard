@@ -6167,22 +6167,24 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal{position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.5);display:none;align-items:flex-start;justify-content:center;padding:14px}
 #pklModal.open{display:flex}
 #pklModal .pk{background:#cbd5e1;border-radius:12px;width:min(1900px,100%);max-height:calc(100vh - 28px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#020617;font-family:"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}
-#pklModal .hd{background:#0f172a;color:#fff;padding:10px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-#pklModal .hd h2{font-size:21px;margin:0;font-weight:800;letter-spacing:.04em}
-#pklModal .chips{display:flex;gap:6px;flex-wrap:wrap}
-#pklModal .chip{background:#1e293b;border-radius:99px;padding:5px 13px;font-size:14px;font-weight:800;color:#e2e8f0;cursor:pointer;white-space:nowrap}
+#pklModal .hd{background:#0f172a;color:#fff;padding:8px 16px;display:flex;align-items:center;gap:12px;flex-wrap:nowrap;white-space:nowrap}
+#pklModal .hd h2{font-size:19px;margin:0;font-weight:800;letter-spacing:.02em;flex:none}
+#pklModal .chips{display:flex;gap:5px;flex-wrap:nowrap;flex:0 1 auto;min-width:0;overflow:hidden}
+#pklModal .chip.all{margin-right:auto}
+#pklModal .hd .chip{flex:none}
+#pklModal .chip{flex:none;background:#1e293b;border-radius:99px;padding:4px 11px;font-size:13.5px;font-weight:800;color:#e2e8f0;cursor:pointer;white-space:nowrap}
 #pklModal .chip:hover{background:#334155}
 #pklModal .chip.on{background:#f59e0b;color:#0f172a}
 #pklModal .chip.past{color:#fca5a5}
 #pklModal .chip small{margin-left:5px;font-size:11px;color:#fdba74}#pklModal .chip.on small{color:#0f172a}
 #pklModal .sp{flex:1}
-#pklModal .src{font-size:12px;color:#cbd5e1;font-weight:700;line-height:1.45;text-align:right}
+#pklModal .src{flex:none;font-size:11px;color:#cbd5e1;font-weight:700;line-height:1.3;text-align:right}
 #pklModal .src .ng{color:#fca5a5}
-#pklModal .auto{display:flex;gap:8px;align-items:center;font-size:12.5px;font-weight:800;color:#cbd5e1}
-#pklModal .auto small{font-weight:600;color:#94a3b8;max-width:220px;line-height:1.3}
+#pklModal .auto{flex:none;display:flex;gap:6px;align-items:center;font-size:12px;font-weight:800;color:#cbd5e1}
+#pklModal .auto small{display:none}
 #pklModal .tg{border:none;border-radius:99px;padding:3px 13px;font-weight:800;cursor:pointer;background:#475569;color:#e2e8f0}
 #pklModal .tg.on{background:#16a34a;color:#fff}
-#pklModal .clk{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+#pklModal .clk{flex:none;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
 #pklModal .x{background:none;border:none;color:#cbd5e1;font-size:24px;cursor:pointer;padding:0 4px}
 #pklModal .bd{overflow:auto;padding:10px 12px 12px}
 #pklModal .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -6200,8 +6202,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .fl .s{font-size:12px;font-weight:800;line-height:1.45}#pklModal .fl .s b{font-size:14px}
 #pklModal .c{border-radius:10px;border:2px solid transparent;background:#f1f5f9;min-height:104px;padding:5px 6px;display:flex;flex-direction:column;gap:3px;cursor:pointer;min-width:0}
 #pklModal .c:hover{filter:brightness(.97)}
-#pklModal .c.o1{background:#fff7ed}#pklModal .c.o2{background:#ffedd5}#pklModal .c.o3{background:#fed7aa}
-#pklModal .c.has{background:#fef9c3;border-color:#facc15}
+#pklModal .c.o1,#pklModal .c.o2,#pklModal .c.o3{background:#f1f5f9}
+#pklModal .c.o1 .v{color:#d97706}#pklModal .c.o2 .v{color:#ea580c}#pklModal .c.o3 .v{color:#dc2626}
+#pklModal .c.has{background:#fef9c3}
 #pklModal .c.zero{cursor:default}
 #pklModal .c .t{display:flex;justify-content:space-between;align-items:baseline}
 #pklModal .c .zn{font-size:15px;font-weight:900;color:#334155}
@@ -6257,9 +6260,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     hd.innerHTML =
       `<h2>直近CPTのピック状況</h2>` +
       `<div class="chips">${L.map(x => `<span class="chip${String(x.t) === sel ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${!x.passed && x.t - Date.now() < 12 * 3600000 ? `<small>${leftTxt(x.t)}</small>` : ""}</span>`).join("")}` +
-      `<span class="chip${sel === "all" ? " on" : ""}" data-c="all">全CPT</span></div><div class="sp"></div>` +
-      `<div class="src"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) + " 取得" : "未受信"}</span><br><span class="${stale ? "ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
-      `<div class="auto">配置の自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
+      `</div><span class="chip all${sel === "all" ? " on" : ""}" data-c="all">全CPT</span>` +
+      `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
+      `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
       `<div class="clk">${hm(Date.now())}</div><button class="x" title="閉じる" id="pklX">×</button>`;
     hd.querySelectorAll(".chip").forEach(c => c.onclick = () => { sel = c.dataset.c; paint(); });
     hd.querySelector("#pklX").onclick = close;
@@ -6294,11 +6297,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       });
       h += `</div>`;
     });
-    h += `<div class="lg"><span><i class="sw" style="background:#fef9c3;border-color:#facc15"></i>付与されているロケ</span>` +
+    h += `<div class="lg"><span><i class="sw" style="background:#fef9c3;border-color:#fef9c3"></i>付与されているロケ</span>` +
       `<span><i class="p" style="--pc:#2563eb">名前 3</i>このロケでピック中（色は人ごと・数字は付与数）</span>` +
       `<span><i class="p away" style="--pc:#2563eb">名前 2</i>付与あり・今は別ロケ</span>` +
       `<span><i class="p stop" style="--pc:#2563eb">名前 1</i>停止中</span>` +
-      `<span><i class="sw" style="background:#fed7aa;border-color:#fed7aa"></i>オーダーが多いほど濃い</span><span>棒＝付与済み（青緑）／未付与（赤）</span></div></div>`;
+      `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>棒＝付与済み（青緑）／未付与（赤）</span></div></div>`;
     const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
     h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
     const st = bd.scrollTop; bd.innerHTML = h; bd.scrollTop = st;
