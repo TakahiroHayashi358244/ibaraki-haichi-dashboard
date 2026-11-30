@@ -6630,18 +6630,36 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (!T.length){ show(`<div class="note" style="margin-top:12px">トートの明細がありません（この先30時間のCPTが対象です）。</div>`); return; }
     const FL = ["6F", "5F", "4F", "3F", "2F"], by = {};
     T.forEach(x => { const f = x[2] || "?", id = String(x[1]); const F = by[f] || (by[f] = {n: 0, m: new Map()}); const q = Number(x[3]) || 1; F.n += q;
-      const o = F.m.get(id) || {id, n: 0, h: 0}; o.n += q; o.h = Math.max(o.h, dwH(x[4])); F.m.set(id, o); });
+      const o = F.m.get(id) || {id, n: 0, h: 0, t: null}; o.n += q; o.h = Math.max(o.h, dwH(x[4]));
+      F.m.set(id, o); });
+    // トートに入っている商品のうち、いちばん早いCPT（ほかのCPTの商品も含めて。0＝Earlier）
+    const minT = {}; (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const x = Array.isArray(x0) ? x0 : Object.values(x0), id = String(x[1]), t = Number(x[0]) || 0; if (!(id in minT) || t < minT[id]) minT[id] = t; });
+    Object.values(by).forEach(F => F.m.forEach(o => { o.t = o.id in minT ? minT[o.id] : null; }));
+    // 直近CPTの表示：「15:30CPTあり」。1時間を切ったら（過ぎた分も）赤
+    const cptTag = t => { if (t === null) return ""; const now = Date.now(), red = !t || t - now < 3600000;
+      const d = t ? new Date(t) : null, lb = !t ? "超過CPTあり" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(t) + "CPTあり";
+      return `<em class="cp${red ? " red" : ""}">${lb}</em>`; };
     const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
     const sum = "";
-    const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>トートを押すと、いつ・誰が・どこでピックしたかを表示</div>`;
+    const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span><b style="color:#1d4ed8">青字</b>のトートは記録あり。押すと、いつ・誰が・どこでピックしたかを表示</div>`;
     const cols = fls.map(f => { const L = [...by[f].m.values()].sort((a, b) => b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
-      return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+      return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span>${cptTag(o.t)}<b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
     box.querySelectorAll("[data-tote]").forEach(c => c.onclick = () => toteInfo(c));
+    // 記録（いつ・誰が・どこで）が取れたトートは番号を青字に
+    box.querySelectorAll("[data-tote]").forEach(c => toteRec(c.dataset.tote).then(o => { if (o) c.classList.add("rec"); }));
     // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
     const dh = box.querySelector(".dh"); if (dh && !dh.querySelector("[data-rf2]")) { const b = document.createElement("button"); b.type = "button"; b.dataset.rf2 = "1"; b.className = "tg-rf"; b.textContent = "↻ 更新"; b.onclick = () => rfTotes(ts, label, v, true); dh.insertBefore(b, dh.querySelector("[data-x]")); }
+  }
+  // toteLog の1件（トートごと・5分キャッシュ）
+  const toteCache = {};
+  function toteRec(id){
+    const k = String(id).replace(/[.#$\[\]\/]/g, "_"), c = toteCache[k];
+    if (c && Date.now() - c.at < 5 * 60000) return c.p;
+    const p = once("toteLog/" + k).catch(() => null);
+    toteCache[k] = {at: Date.now(), p}; return p;
   }
   // トートを押したとき：toteLog（Picking Console 連携が1分ごとに残す記録）から、いつ・誰が・どこで
   function toteInfo(card){
@@ -6661,12 +6679,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     };
     const k = id.replace(/[.#$\[\]\/]/g, "_");
     if (!r){ put(null); return; }
-    once("toteLog/" + k).then(put, () => put(null));
+    toteRec(id).then(put, () => put(null));
   }
   (() => { const st = document.createElement("style"); st.textContent = `
 #pklDrill .dh button.tg-rf{color:#1e293b !important;font-size:12px !important;line-height:1.4 !important;width:auto !important;height:auto !important;flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:auto;margin-right:8px}
 #pklDrill .dh button.tg-rf + button{margin-left:0}
 #pklDrill .dh button.tg-rf:hover{background:#eff6ff;border-color:#2563eb}
+#pklDrill .tg-c.rec .id{color:#1d4ed8}
 #pklDrill .tg-c.on{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb}
 #pklDrill .tg-x{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12.5px;line-height:1.6;margin:-2px 0 2px}
 #pklDrill .tg-x small{margin-left:6px;color:#64748b}#pklDrill .tg-x em{margin-left:8px;font-style:normal;background:#dcfce7;color:#166534;border-radius:4px;padding:0 6px;font-weight:800;font-size:11px}
@@ -6686,7 +6705,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-h .f{font-size:30px;font-weight:900;grid-row:1/3;align-self:center;line-height:1}
 #pklDrill .tg-h .n{font-size:26px;font-weight:900;text-align:right;font-variant-numeric:tabular-nums;line-height:1.1}#pklDrill .tg-h .n small{font-size:11px;color:#475569;margin-left:3px}
 #pklDrill .tg-h .tt{font-size:12px;font-weight:800;color:#475569;text-align:right}
-#pklDrill .tg-c{display:grid;grid-template-columns:20px 1fr auto 42px;align-items:center;gap:6px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:4px 6px;cursor:pointer;font-variant-numeric:tabular-nums}
+#pklDrill .tg-c .cp{font-style:normal;font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap}#pklDrill .tg-c .cp.red{color:#dc2626;font-weight:800}
+#pklDrill .tg-c{display:grid;grid-template-columns:20px 1fr auto auto 42px;align-items:center;gap:6px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:4px 6px;cursor:pointer;font-variant-numeric:tabular-nums}
 #pklDrill .tg-c:hover{border-color:#2563eb}
 #pklDrill .tg-c .no{font-size:10px;color:#94a3b8;text-align:right}
 #pklDrill .tg-c .id{font-family:ui-monospace,Menlo,monospace;font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pklDrill .tg-c .id small{font-size:9.5px;color:#94a3b8;margin-left:4px}
