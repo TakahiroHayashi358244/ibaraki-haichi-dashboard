@@ -5425,7 +5425,7 @@ window.ODR = (function(){
     const cell = (v, kind, g, cls) => v ? `<td class="od-rf ${cls || ""}" data-rf="${kind}|${g.key}|${g.xs.map(x => x.t || 0).join(",")}" data-rfl="${esc(g.label)}" data-rfv="${v}" title="押すと中身">${nf(v)}</td>` : `<td style="color:#cbd5e1">0</td>`;
     let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo・${hm(CF.at)} 取得）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>未ピック</th><th>NonPick</th><th>Scan待ち</th><th>Scan不可</th><th>PS</th><th>完了</th><th style="text-align:left">流れ（完了 ← Scan待ち ← 未ピック）</th></tr></thead><tbody>`;
     groups.forEach(g => {
-      const np = Math.max(0, sum(g.xs, "np") - sum(g.xs, "nonpick")), nn = sum(g.xs, "nonpick"), pip = sum(g.xs, "pip"), sc = sum(g.xs, "sc"), ps = sum(g.xs, "ps"), mp = sum(g.xs, "mp");
+      const np = Math.max(0, sum(g.xs, "np") - sum(g.xs, "nonpick")), nn = sum(g.xs, "nonpick"), pip = g.xs.reduce((s, x) => s + (x.pk != null ? Number(x.pk) || 0 : Number(x.pip) || 0), 0), sc = sum(g.xs, "sc"), ps = sum(g.xs, "ps"), mp = sum(g.xs, "mp") + sum(g.xs, "mpv");
       const tot = np + nn + pip + sc + ps + mp; if (!tot) return;
       const seg = (v, col, lb) => v ? `<i style="width:${v / tot * 100}%;background:${col}" title="${lb} ${nf(v)}"></i>` : "";
       const pct = tot ? Math.round(mp / tot * 100) : 0;
@@ -5433,7 +5433,7 @@ window.ODR = (function(){
         cell(np, "np", g, "b") + cell(nn, "nonpick", g, "g") + cell(pip, "pip", g, "b") + cell(sc, "sc", g, "r") + cell(ps, "ps", g, "r") + `<td style="color:#0f766e;font-weight:800">${nf(mp)}</td>` +
         `<td class="bar"><div class="od-fbar">${seg(mp, "#0f766e", "完了")}${seg(pip, "#2563eb", "Scan待ち")}${seg(sc + ps, "#dc2626", "Scan不可・PS")}${seg(np, "#f59e0b", "未ピック")}${seg(nn, "#94a3b8", "NonPick")}</div><small>完了 ${pct}%</small></td></tr>`;
     });
-    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。未ピック＝PickingNotYetPicked から NonPick（NonPickable）を除いた数、Scan待ち＝PickingPickedInProgress、Scan不可＝Scanned、PS＝ProblemSolving、完了＝ManifestPending。<br>・数字を押すと中身：未ピック＝付与先・未付与のビン、Scan待ち＝フロアごとのトート、Scan不可・PS＝商品（Rodeo の商品リストと同じリンク）。</div></div>`;
+    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。未ピック＝PickingNotYetPicked から NonPick（NonPickable）を除いた数、Scan待ち＝PickingPicked（InProgress・InTransit・AtDestination）、Scan不可＝Scanned、PS＝ProblemSolving、完了＝ManifestPending（Verification を含む）。<br>・数字を押すと中身：未ピック＝付与先・未付与のビン、Scan待ち＝フロアごとのトート、Scan不可・PS＝商品（Rodeo の商品リストと同じリンク）。</div></div>`;
   }
   // 残り個数のセルを押すと、ピックの付与先（Picking Console 連携・PKL）を開く（2026-11-30）
   //   data-pk="フロア|CPTのキー|Pick Area"　CPTのキー＝時刻(ms)・passed・future
@@ -5607,7 +5607,7 @@ window.ODR = (function(){
       : /future/i.test(x.h) ? F.flow.filter(f => f.t && f.t >= now && mk(f.t) > mk(last))
       : F.flow.filter(f => f.t && x.t && mk(f.t) === mk(x.t));
     const o = {np: 0, pip: 0, sc: 0, ps: 0, mp: 0};
-    hit.forEach(f => { o.np += Math.max(0, (Number(f.np) || 0) - (Number(f.nonpick) || 0)); ["pip", "sc", "ps", "mp"].forEach(k => o[k] += Number(f[k]) || 0); });
+    hit.forEach(f => { o.np += Math.max(0, (Number(f.np) || 0) - (Number(f.nonpick) || 0)); o.pip += f.pk != null ? Number(f.pk) || 0 : Number(f.pip) || 0; o.mp += (Number(f.mp) || 0) + (Number(f.mpv) || 0); ["sc", "ps"].forEach(k => o[k] += Number(f[k]) || 0); });
     return o;
   }
   // 進捗モニターの CPT別と同じ考え方：PICK＝未ピックの残り、PACK＝まだパックしていない数（未ピック＋Scan待ち＋Scan不可＋PS）
@@ -6463,7 +6463,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     show(`<div class="tiles">${Object.keys(byF).sort().reverse().map(f => `<div class="t"><div class="l">${esc(f)}</div><div class="v">${nf(byF[f].q)}</div><div class="l">${byF[f].n}件</div></div>`).join("")}</div>
       <table><thead><tr><th>フロア</th><th>トート</th><th style="text-align:right">数量</th><th>Dwell</th><th>Process Path</th></tr></thead><tbody>` +
       rows.map(x => `<tr><td>${esc(x[2] || "-")}</td><td class="c" style="font-weight:700">${esc(x[1])}</td><td class="q">${nf(x[3])}</td><td style="${dwCls(x[4])}">${esc(x[4] || "")}</td><td class="c">${esc(x[5] || "")}</td></tr>`).join("") +
-      `</tbody></table><div class="note">・Scan待ち＝PickingPickedInProgress（ピック済みでScan前）。トート名（tsX4F…）からフロアを出しています。Dwell が2時間以上はオレンジ、4時間以上は赤。</div>`);
+      `</tbody></table><div class="note">・Scan待ち＝PickingPicked（InProgress・InTransit・AtDestination。ピック済みでScan前）。トート名（tsX4F…）からフロアを出しています。Dwell が2時間以上はオレンジ、4時間以上は赤。</div>`);
   }
   function rfIssues(type, ts, label, v){
     const L = ((rissues && rissues.items) ? (Array.isArray(rissues.items) ? rissues.items : Object.values(rissues.items)) : []).filter(x => x.type === type && inTs(x.t, ts));
