@@ -5272,7 +5272,7 @@ table.od-t td.od-go:hover .od-sbar .in{box-shadow:0 0 0 2px #0f766e}
 <div class="modal-bg" id="orderModal" onclick="if(event.target===this)ODR.close()">
   <div class="modal">
     <div class="modal-head">
-      <h2>階層別オーダー（C4）</h2>
+      <h2>階層別オーダー<span id="odSrcT">（Rodeo）</span></h2>
       <div class="modal-head-actions">
         <button class="btn refresh-btn" onclick="ODR.refresh(true)" title="スプレッドシートから読み直す"><span class="rf-icon">↻</span> 更新</button>
         <button class="modal-x" onclick="ODR.close()">×</button>
@@ -5522,15 +5522,35 @@ window.ODR = (function(){
     FLOORS.forEach(f => { const x = v.floors[f] || {}; o.floors[f] = {at: x.at || v.at || null, rows: asRows(x.rows)}; });
     return o;
   }
+  // 2026-11-30：残りの数は Rodeo（PickingNotYetPicked の商品リスト）を正とする
+  //   Rodeo の「進捗管理シート」送信スクリプトが2分ごとに rodeoOrder へ C4 と同じ形で書く
+  //   rodeoOrder が RODEO_OK_MIN 分より古い（止まっている）ときだけ、C4（orderData）に戻す
+  const RODEO_OK_MIN = 8;
+  let c4d = null, rdd = null, src = "";
+  function pickSrc(){
+    const fresh = rdd && rdd.at && (Date.now() - rdd.at) / 60000 <= RODEO_OK_MIN;
+    const d = fresh ? rdd : (c4d || rdd);
+    const s2 = !d ? "" : d === rdd ? "rodeo" : "c4";
+    if (d === data && s2 === src) return false;
+    data = d; src = s2; err = "";
+    const t = document.getElementById("odSrcT"); if (t) t.textContent = src === "rodeo" ? "（Rodeo）" : src === "c4" ? "（C4・Rodeoが止まっているため）" : "";
+    try { if (d) localStorage.setItem(LS_KEY, JSON.stringify({data: d, saved: Date.now()})); } catch (e) {}
+    return true;
+  }
   function watchFirebase(){
     if (!raw() || !raw().onValue) return;
     raw().onValue(raw().rRef("orderData"), snap => {
       const d = normalize(snap.val()); if (!d) return;
-      if (data && data.at && d.at && d.at < data.at) return;   // 古いものは使わない
-      data = d; err = "";
-      try { localStorage.setItem(LS_KEY, JSON.stringify({data: d, saved: Date.now()})); } catch (e) {}
-      paintAll();
+      if (c4d && c4d.at && d.at && d.at < c4d.at) return;   // 古いものは使わない
+      c4d = d;
+      if (pickSrc()) paintAll();
     });
+    raw().onValue(raw().rRef("rodeoOrder"), snap => {
+      const d = normalize(snap.val()); if (!d) return;
+      d.src = "rodeo"; rdd = d;
+      if (pickSrc()) paintAll();
+    });
+    setInterval(() => { if (pickSrc()) paintAll(); }, 60000);   // Rodeo が止まったら C4 へ、戻ったら Rodeo へ
   }
 
   // 予備：GAS（スプレッドシート）から読む。読み込み先を設定したときだけ
@@ -5590,7 +5610,8 @@ window.ODR = (function(){
     const maxToday = Math.max(1, ...S.fs.map(x => todayCpts().reduce((s, c) => s + cptSum(x.rows, c.i), 0)));
     const hasUph = S.fs.some(x => x.perH);
     let h = `<div class="od-top">
-      <span class="st ${isStale() ? "ng" : "ok"}">${esc(stTxt)}${isStale() ? "　更新が止まっています（C4画面のTampermonkeyを確認）" : ""}</span>
+      <span class="st ${isStale() ? "ng" : "ok"}">${esc(stTxt)}${isStale() ? (src === "rodeo" ? "　更新が止まっています（Rodeo画面の進捗管理シート送信を確認）" : "　更新が止まっています（C4画面のTampermonkeyを確認）") : ""}</span>
+      <span>データ元：<b>${src === "rodeo" ? "Rodeo（PickingNotYetPicked）" : src === "c4" ? "C4" + (rdd ? "（Rodeoが止まっているため）" : "") : "-"}</b></span>
       ${err ? `<span class="st ng">${esc(err)}</span>` : ""}
       ${data.sender && data.sender.name ? `<span>送信端末：<b>${esc(data.sender.name)}</b></span>` : ""}
       <span class="sp"></span>
@@ -5821,7 +5842,7 @@ window.ODR = (function(){
 
   return {open, close, refresh, editCfg, setCol, decorate, goFloor, _tog, _stats: stats, _set: d => { data = d; paintAll(); },
     // 直近CPTのピック状況（PKL）から C4 のオーダーを読むため（2026-11-30）
-    _pick: () => ({data, cols, cpts, zoneOf, rowsOf, num})};
+    _pick: () => ({data, cols, cpts, zoneOf, rowsOf, num, src})};
 })();
 </script>
 
@@ -5847,6 +5868,7 @@ window.PKL = (function(){
   const FLOORS = ["6F", "5F", "4F", "3F", "2F"];
   const AUTO_TAG = "自動(ピック)";
 
+  let rbins = null;   // Rodeo の残りのビン（rodeoBins：{at, items:[[t, bin, area, qty, cls, pp]]}）
   let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = "", ready = false;
   const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
   const pad = n => String(n).padStart(2, "0");
@@ -5900,6 +5922,7 @@ window.PKL = (function(){
 
   /* ---------- C4 の CPT とオーダー ---------- */
   function c4(){ return window.ODR && ODR._pick ? ODR._pick() : null; }
+  const srcName = () => { const P = c4(); return P && P.src === "c4" ? "C4" : "Rodeo"; };
   function cptList(){
     const P = c4(); if (!P || !P.data) return [];
     const now = Date.now();
@@ -6047,9 +6070,9 @@ header.hc4 .btn.pkbtn .ol{display:none}
     hd.querySelector("#pklTg").onclick = () => { const r = R(); if (r) r.set(r.rRef("pickAuto/on"), !auto.on); };
 
     if (!live){ bd.innerHTML = `<div class="msg">Picking Console からのデータを待っています。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div>`; return; }
-    const lbl = B.cpt ? B.cpt.label + " の" : "全CPTの";
+    const lbl = (B.cpt ? B.cpt.label + " の" : "全CPTの");
     let h = `<div class="sum">
-      <div class="k"><div class="l">${esc(lbl)}オーダー（C4）</div><div class="v">${nf(B.od)}</div></div>
+      <div class="k"><div class="l">${esc(lbl)}オーダー（${srcName()}）</div><div class="v">${nf(B.od)}</div></div>
       <div class="k ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(B.as)}</div></div>
       <div class="k${B.un ? " warn" : ""}"><div class="l">未付与</div><div class="v">${nf(B.un)}</div></div>
       <div class="k"><div class="l">ピック中の人（Active）</div><div class="v">${B.n}人</div></div>
@@ -6159,7 +6182,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     sc.forEach(r => { const o = by[r.u] || (by[r.u] = {u:r.u, q:0, areas:{}}); o.q += r.q || 0; o.areas[r.a] = (o.areas[r.a] || 0) + (r.q || 0); });
     const asg = Object.values(by).sort((x, y) => y.q - x.q), asq = asg.reduce((s, x) => s + x.q, 0);
     const here = Object.entries(pk).filter(([u, p]) => !by[u] && p.a && (a ? String(p.pa || "").toLowerCase() === a : (f ? p.f === f : true))).map(([u, p]) => Object.assign({u}, p));
-    h += `<div class="tiles"><div class="t"><div class="l">残り（C4）</div><div class="v">${nf(v)}</div></div>
+    h += `<div class="tiles"><div class="t"><div class="l">残り（${srcName()}）</div><div class="v">${nf(v)}</div></div>
       <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(asq)}</div></div>
       <div class="t un${v - asq > 0 ? " ng" : ""}" data-un title="押すと未付与の内訳"><div class="l">未付与 <small>▼ 内訳</small></div><div class="v">${nf(Math.max(0, v - asq))}</div></div></div>`;
     h += unBlock(f, key, a, sc, pk);
@@ -6182,7 +6205,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
       h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}で今ピックしている人（この残りの付与はなし）</h4>`;
       h += `<table><thead><tr><th>名前</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
     }
-    h += `<div class="note">・付与＝Picking Console の In Scanner（スキャナーに入っているピック）。コンテナは、その人が最後にピックしたトート（これから入る予定のトート）です。トートが満杯になると替わります。<br>・残り（C4）は C4 の数、付与・未付与は Picking Console の数です。取得の時刻が違うため、少しずれることがあります。</div></div>`;
+    h += `<div class="note">・付与＝Picking Console の In Scanner（スキャナーに入っているピック）。コンテナは、その人が最後にピックしたトート（これから入る予定のトート）です。トートが満杯になると替わります。<br>・残りは ${srcName()} の数、付与・未付与は Picking Console の数です。取得の時刻が違うため、少しずれることがあります。</div></div>`;
     el.innerHTML = h;
     const tile = el.querySelector("[data-un]"), box = el.querySelector("#pkUn");
     if (tile && box) tile.onclick = () => { box.hidden = !box.hidden; tile.classList.toggle("open", !box.hidden); if (!box.hidden) box.scrollIntoView({block:"nearest", behavior:"smooth"}); };
@@ -6192,6 +6215,26 @@ header.hc4 .btn.pkbtn .ol{display:none}
     const P = c4(); if (!P || !P.data) return -1;
     const x = P.cpts().find(c => key === "passed" ? /passed/i.test(c.h) : key === "future" ? /future/i.test(c.h) : c.t && minKey(c.t) === minKey(Number(key)));
     return x ? x.i : -1;
+  }
+  // 未付与のビン：Rodeo の残り（ビン×CPT）から、スキャナーに入っている数（同じビン×CPT）を引く
+  const CLS = ["", "Prioritized", "ピック不可"];
+  function binsFor(f, key, a){
+    if (!rbins || !rbins.items) return null;
+    const inSc = {};
+    ((live && live.scb) || []).forEach(x => { const k = x.b + "|" + minKey(x.t); inSc[k] = (inSc[k] || 0) + (x.q || 0); });
+    const m = {};
+    (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).forEach(it => {
+      const [t, bin, area, q, cls, pp] = Array.isArray(it) ? it : Object.values(it);
+      const fl = ((String(bin).match(/^P-(\d+)-/) || [])[1] || "") + "F";
+      if (f && fl !== f) return;
+      if (a && String(area).toLowerCase() !== a) return;
+      if (!(t === 0 ? keyMatch(Date.now() - 1, key) || key === "passed" : keyMatch(t, key))) return;
+      const k = bin + "|" + minKey(t);
+      const o = m[k] || (m[k] = {bin, t, area, f:fl, n:0, cls:0, pp});
+      o.n += Number(q) || 0; o.cls = Math.max(o.cls, Number(cls) || 0);
+    });
+    return Object.values(m).map(o => { const as = Math.min(o.n, inSc[o.bin + "|" + minKey(o.t)] || 0); return Object.assign(o, {as, un:o.n - as}); })
+      .filter(o => o.un > 0).sort((x, y) => (x.cls === 2) - (y.cls === 2) || String(x.bin).localeCompare(String(y.bin)));
   }
   function unBlock(f, key, a, sc, pk){
     const P = c4(), i = c4Col(key);
@@ -6210,13 +6253,19 @@ header.hc4 .btn.pkbtn .ol{display:none}
       });
     });
     rows.sort((x, y) => y.un - x.un || y.n - x.n);
+    const B = binsFor(f, key, a);
     const names = L => L.map(([u, p]) => `${esc(jpName(u, p))}<span class="c" style="color:#64748b">（${esc(p.c || "-")}）</span>`).join("、");
     let h = `<div id="pkUn" hidden><h4>未付与の内訳（Pick Area ごと）</h4>`;
     if (!rows.length) return h + `<div class="note">内訳がありません。</div></div>`;
-    h += `<table><thead><tr>${f ? "" : "<th>フロア</th>"}<th>Pick Area</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>このエリアで今ピックしている人</th><th>近く（同じゾーン）でピック中</th></tr></thead><tbody>` +
+    h += `<table><thead><tr>${f ? "" : "<th>フロア</th>"}<th>Pick Area</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>このエリアで今ピックしている人</th><th>近く（同じゾーン）でピック中</th>${B && !a ? "<th>未付与のビン</th>" : ""}</tr></thead><tbody>` +
       rows.map(r => `<tr>${f ? "" : `<td>${r.f}</td>`}<td class="c" style="font-weight:700">${esc(r.ar)}</td><td class="q">${nf(r.n)}</td><td class="q" style="color:#0f766e">${nf(r.as)}</td><td class="q" style="color:${r.un ? "#dc2626" : "#94a3b8"}">${nf(r.un)}</td>` +
-        `<td>${r.inArea.length ? names(r.inArea) : `<span class="tag">いない</span>${r.onFloor ? `<span style="font-size:11px;color:#64748b">　${r.f}でピック中 ${r.onFloor}人</span>` : ""}`}</td><td>${r.inZone.length ? names(r.inZone) : "-"}</td></tr>`).join("") +
-      `</tbody></table><div class="note">・未付与＝C4の残り − スキャナーに入っている数。まだ誰のスキャナーにも入っていない分です。<br>・「いない」のエリアは、そのエリアでピックしている人がいないため、このままでは付与されにくいところです。</div></div>`;
+        `<td>${r.inArea.length ? names(r.inArea) : `<span class="tag">いない</span>${r.onFloor ? `<span style="font-size:11px;color:#64748b">　${r.f}でピック中 ${r.onFloor}人</span>` : ""}`}</td><td>${r.inZone.length ? names(r.inZone) : "-"}</td>${B && !a ? (() => { const L = B.filter(b => String(b.area).toLowerCase() === r.ar.toLowerCase() && b.f === r.f); return `<td class="c" title="${esc(L.map(b => b.bin + " " + b.un).join("\n"))}">${L.slice(0, 3).map(b => esc(b.bin)).join("<br>")}${L.length > 3 ? `<br><span style="color:#64748b">ほか ${L.length - 3}ビン</span>` : L.length ? "" : "-"}</td>`; })() : ""}</tr>`).join("") +
+      `</tbody></table>` +
+      (B && a ? (B.length ? `<h4>未付与のビン（${B.length}ビン・${nf(B.reduce((s, b) => s + b.un, 0))}個）</h4><table><thead><tr><th>ビン</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>区分</th><th>Process Path</th></tr></thead><tbody>` +
+        B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${esc(b.bin)}</td><td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:#dc2626">${nf(b.un)}</td><td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") + `</tbody></table>`
+        : `<div class="note">未付与のビンはありません。</div>`) : "") +
+      (!B ? `<div class="note">ビンの一覧は、Rodeo の進捗管理シート送信（sheetsync-15）が動くと出ます。</div>` : "") +
+      `<div class="note">・未付与＝Rodeoの残り − スキャナーに入っている数。まだ誰のスキャナーにも入っていない分です。<br>・「いない」のエリアは、そのエリアでピックしている人がいないため、このままでは付与されにくいところです。<br>・ビンの「ピック不可」は Rodeo の NonPickable（HardCapped など）。今はピックできない分です。</div></div>`;
     return h;
   }
   document.addEventListener("click", e => {
@@ -6316,6 +6365,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     if (!r || !window.fbReady || typeof DB === "undefined"){ setTimeout(init, 1000); return; }
     ready = true;
     r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); });
+    r.onValue(r.rRef("rodeoBins"), s => { rbins = s.val(); });
     r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
     loadRadio(); paint();
     setInterval(() => { loadRadio(); paint(); }, 60000);
