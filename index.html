@@ -5264,6 +5264,11 @@ table.od-flow td.od-rf.b{color:#1e3a8a}table.od-flow td.od-rf.g{color:#64748b}ta
 table.od-flow tr.nx td{background:#fff7ed}
 .od-fbar{display:flex;height:14px;border-radius:4px;overflow:hidden;background:#f1f5f9;min-width:220px}.od-fbar i{display:block;height:100%;box-shadow:inset -2px 0 0 #fff}.od-fbar i:last-child{box-shadow:none}
 table.od-flow td.bar small{color:var(--sub);font-size:11px}
+.od-f2{display:grid;grid-template-columns:62px 1fr 44px;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#475569;min-width:260px}
+.od-f2+.od-f2{margin-top:3px}
+.od-f2 s{display:block;height:9px;border-radius:5px;background:#e5e7eb;overflow:hidden;text-decoration:none}
+.od-f2 s i{display:block;height:100%;border-radius:5px}
+.od-f2 b{text-align:right;font-family:ui-monospace,Menlo,monospace;color:#0f172a}
 .od-pkp{cursor:pointer}.od-kpi.od-pkp:hover{border-color:#2563eb;background:#eff6ff}
 table.od-t td.od-pkp{text-decoration:underline dotted #94a3b8;text-underline-offset:3px}table.od-t td.od-pkp:hover{background:#e0f2fe}
 table.od-t td.od-pk{cursor:pointer;text-decoration:underline dotted #94a3b8;text-underline-offset:3px}
@@ -5427,17 +5432,17 @@ window.ODR = (function(){
     const sum = (xs, k) => xs.reduce((s, x) => s + (Number(x[k]) || 0), 0);
     const cell = (v, kind, g, cls, rv) => v ? `<td class="od-rf ${cls || ""}" data-rf="${kind}|${g.key}|${g.xs.map(x => x.t || 0).join(",")}" data-rfl="${esc(g.label)}" data-rfv="${rv != null ? rv : v}" title="押すと中身">${nf(v)}</td>` : `<td style="color:#cbd5e1">0</td>`;
     const pkOf = x => x.pk != null ? Number(x.pk) || 0 : Number(x.pip) || 0;
-    let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo・${hm(CF.at)} 取得）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>オーダー（未ピック）</th><th>Pick済み</th><th>Pack済み</th><th style="text-align:left">流れ（Pack済み ← Pick済み ← オーダー）</th></tr></thead><tbody>`;
+    let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo・${hm(CF.at)} 取得）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>オーダー（未ピック）</th><th>Pick済み</th><th>Pack済み</th><th style="text-align:left">Pick・Pack の進み</th></tr></thead><tbody>`;
     groups.forEach(g => {
       const np = sum(g.xs, "np"), pk = g.xs.reduce((s, x) => s + pkOf(x), 0), mp = sum(g.xs, "mp") + sum(g.xs, "mpv"), nn = sum(g.xs, "nonpick");
       const tot = np + pk + mp; if (!tot) return;
-      const seg = (v, col, lb) => v ? `<i style="width:${v / tot * 100}%;background:${col}" title="${lb} ${nf(v)}"></i>` : "";
-      const pct = Math.round(mp / tot * 100);
+      const pkDone = pk + mp;
+      const two = (lb, done, col) => { const pc = Math.round(done / tot * 100); return `<div class="od-f2" title="${lb} ${nf(done)}／総数 ${nf(tot)}（${pc}%）　残り ${nf(tot - done)}"><span>${lb}</span><s><i style="width:${(done / tot * 100).toFixed(1)}%;background:${col}"></i></s><b>${pc}%</b></div>`; };
       h += `<tr class="${g.next ? "nx" : ""}"><td style="${g.passed && (np + pk) ? "color:#dc2626;font-weight:800" : g.next ? "color:#c2410c;font-weight:800" : ""}">${esc(g.label)}${g.next ? `<br><small>${leftTxt({t: g.t})}</small>` : ""}</td>` +
         cell(np, "np", g, "b", Math.max(0, np - nn)) + cell(pk, "pip", g, "b") + `<td style="color:#0f766e;font-weight:800">${nf(mp)}</td>` +
-        `<td class="bar"><div class="od-fbar">${seg(mp, "#0f766e", "Pack済み")}${seg(pk, "#8b5cf6", "Pick済み")}${seg(np, "#f59e0b", "オーダー（未ピック）")}</div><small>Pack済み ${pct}%</small></td></tr>`;
+        `<td class="bar">${two("Pick済み", pkDone, "#0e7490")}${two("Pack済み", mp, "#be185d")}</td></tr>`;
     });
-    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。オーダー＝PickingNotYetPicked、Pick済み＝PickingPicked、Pack済み＝ManifestPending。<br>・オーダーを押すと付与先・未付与、Pick済みを押すとフロアごとのトートを表示します。</div></div>`;
+    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。オーダー＝PickingNotYetPicked、Pick済み＝PickingPicked、Pack済み＝ManifestPending。棒は総数（オーダー＋Pick済み＋Pack済み）に対する割合で、Pick の棒は Pack済みも含めた「ピックが終わった分」です。<br>・オーダーを押すと付与先・未付与、Pick済みを押すとフロアごとのトートを表示します。</div></div>`;
   }
   // 残り個数のセルを押すと、ピックの付与先（Picking Console 連携・PKL）を開く（2026-11-30）
   //   data-pk="フロア|CPTのキー|Pick Area"　CPTのキー＝時刻(ms)・passed・future
@@ -5537,12 +5542,24 @@ window.ODR = (function(){
     const single = viewMode !== "multi", fr = single ? rowsOf(curFloor) : null, al = allRows();
     const c = cols(), isAir = r => /_air/i.test(String(r[c.iPA] || ""));
     const fa = single ? fr.filter(isAir) : null, aa = al.filter(isAir);
+    // 2F〜6F 以外のロケ（P-9 など）の残り：カーソルを合わせると出す
+    const nowT = Date.now(), mkm = t => Math.floor(t / 60000);
+    const namedTs = L.filter(c => c.t && !/passed|future/i.test(c.h)).map(c => c.t), lastT = namedTs.length ? Math.max(...namedTs) : 0;
+    const othOf = x => {
+      const O = (src === "rodeo" && data.others) || []; if (!O.length) return "";
+      const hit = O.filter(o => { const t = Number(o[0]) || 0;
+        return /passed/i.test(x.h || "") ? (!t || (t < nowT && !namedTs.some(n => mkm(n) === mkm(t)))) : /future/i.test(x.h || "") ? t && mkm(t) > mkm(lastT) : t && x.t && mkm(t) === mkm(x.t); });
+      if (!hit.length) return "";
+      // Process Path ごとにまとめて「PPSTest：1 含む」の形（PPSingleTest → PPSTest のように Single を S に）
+      const g = {}; hit.forEach(o => { const k = String(o[3] || "(未設定)").replace(/Single/g, "S"); g[k] = (g[k] || 0) + (Number(o[2]) || 0); });
+      return Object.keys(g).map(k => `\n${k}：${nf(g[k])} 含む`).join("");
+    };
     const card = (x, pos) => {
       const named = x.i >= 0;
       const fv = flowNp(x), a = fv != null ? fv : named ? cptSum(al, x.i) : 0, v = !single ? a : named ? cptSum(fr, x.i) : null;
       const av = named ? (single ? cptSum(fa, x.i) : cptSum(aa, x.i)) : null, aA = named ? cptSum(aa, x.i) : null;
       const k = named ? pkKey(x.i) : "";
-      return `<div class="cc ${named ? cptCls(x, v == null ? a : v) : "pst"}${M.focus && M.focus.i === x.i && named ? " sel" : ""}" data-k="${esc(k)}"${pos != null ? ` style="left:${pos.toFixed(0)}px"` : ""} title="${esc((x.h || x.label).replace(/\n/g, " "))}${single && v != null ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}${aA != null ? `（Air ${nf(aA)}）` : ""}`}${named ? "\n押すと、このCPTの数だけで盤面を強調（もう一度押すと解除）" : "\n過ぎたCPT（Rodeo の数）"}">`
+      return `<div class="cc ${named ? cptCls(x, v == null ? a : v) : "pst"}${M.focus && M.focus.i === x.i && named ? " sel" : ""}" data-k="${esc(k)}"${pos != null ? ` style="left:${pos.toFixed(0)}px"` : ""} title="${esc((x.h || x.label).replace(/\n/g, " "))}${single && v != null ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}${aA != null ? `（Air ${nf(aA)}）` : ""}`}${esc(othOf(x))}${named ? "\n押すと、このCPTの数だけで盤面を強調（もう一度押すと解除）" : "\n過ぎたCPT（Rodeo の数）"}">`
         + `<span class="cl"><span class="l">${esc(x.label)}${x.next ? "・" + leftTxt(x) : ""}</span>`
         + `<span class="v"><b>${nf(v == null ? a : v)}</b>${single && v != null ? `／${nf(a)}` : single ? "<small>全体</small>" : ""}</span>`
         + (av != null ? `<span class="a"><em>Air</em>${nf(av)}${single ? `／${nf(aA)}` : ""}</span>` : `<span class="a"></span>`) + `</span>` + pbHtml(x) + `</div>`;
@@ -5615,7 +5632,8 @@ window.ODR = (function(){
   function normalize(v){
     if (!v || !v.floors) return null;
     const o = {ok: true, at: v.at || null, header: Array.isArray(v.header) ? v.header : Object.values(v.header || {}), floors: {}, sender: v.sender || null,
-      flow: v.flow ? (Array.isArray(v.flow) ? v.flow : Object.values(v.flow)) : null, totes: v.totes ? (Array.isArray(v.totes) ? v.totes : Object.values(v.totes)) : null};
+      flow: v.flow ? (Array.isArray(v.flow) ? v.flow : Object.values(v.flow)) : null, totes: v.totes ? (Array.isArray(v.totes) ? v.totes : Object.values(v.totes)) : null,
+      others: v.others ? (Array.isArray(v.others) ? v.others : Object.values(v.others)).map(x => Array.isArray(x) ? x : Object.values(x)) : null};
     FLOORS.forEach(f => { const x = v.floors[f] || {}; o.floors[f] = {at: x.at || v.at || null, rows: asRows(x.rows)}; });
     return o;
   }
@@ -5649,8 +5667,8 @@ window.ODR = (function(){
   function pbHtml(x){
     const o = flowOf(x); if (!o) return "";
     const pk = o.np, pc = o.np + o.pip, tot = pc + o.mp;
-    const bar = (lb, r, col) => `<div><span>${lb}</span><s>${tot && r ? `<i style="width:${Math.max(4, r / tot * 100).toFixed(1)}%;background:${col}"></i>` : ""}</s><b class="${r ? "" : "no"}">${nf(r)}</b></div>`;
-    return `<span class="pb" title="PICK 残り ${nf(pk)}（Pick済み ${nf(tot - pk)}）\nPACK 残り ${nf(pc)}（Pack済み ${nf(o.mp)}）\n総数 ${nf(tot)}（Rodeo：オーダー＋Pick済み＋Pack済み）">${bar("PICK", pk, "#0e7490")}${bar("PACK", pc, "#be185d")}</span>`;
+    const bar = (lb, r, col, tt) => `<div title="${tt}"><span>${lb}</span><s>${tot && r ? `<i style="width:${Math.max(4, r / tot * 100).toFixed(1)}%;background:${col}"></i>` : ""}</s><b class="${r ? "" : "no"}">${nf(r)}</b></div>`;
+    return `<span class="pb">${bar("PICK", pk, "#0e7490", `PICK 残り ${nf(pk)}（Pick済み ${nf(tot - pk)}／総数 ${nf(tot)}）`)}${bar("PACK", pc, "#be185d", `PACK 残り ${nf(pc)}（Pack済み ${nf(o.mp)}／総数 ${nf(tot)}）`)}</span>`;
   }
   // CPT（cpts() の1つ）に当たる未ピック（NonPick を除く）の数。flow がなければ null
   function flowNp(x){
@@ -6353,7 +6371,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}で今ピックしている人（この残りの付与はなし）</h4>`;
       h += `<table><thead><tr><th>名前</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
     }
-    h += `<div class="note">・付与＝Picking Console の In Scanner（スキャナーに入っているピック）。コンテナは、その人が最後にピックしたトート（これから入る予定のトート）です。トートが満杯になると替わります。<br>・残りは ${srcName()} の数、付与・未付与は Picking Console の数です。取得の時刻が違うため、少しずれることがあります。</div></div>`;
+    h += `</div>`;
     el.innerHTML = h;
     const tile = el.querySelector("[data-un]"), box = el.querySelector("#pkUn");
     if (tile && box) tile.classList.toggle("open", !box.hidden);
@@ -6403,7 +6421,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (!L.length) return `<div class="note">該当する商品が Rodeo の商品リストに見つかりませんでした（すでにピックされた可能性があります）。</div>`;
     return `<table><thead><tr><th>発送ID</th><th>FN SKU</th><th>発送予定日</th><th>スキャン可能なID</th><th>Process Path</th><th>Pick Priority</th><th style="text-align:right">数量</th><th>Work Pool</th><th>Dwell Time</th></tr></thead><tbody>` +
       L.map(x => `<tr${/NonPickable/i.test(x.wp) ? ' class="off"' : ""}><td class="c">${rlink(x.sidHref, x.sid)}</td><td class="c">${rlink(x.fnHref, x.fn)}</td><td class="c">${esc(x.ex)}</td><td class="c" style="font-weight:700">${rlink(x.idHref, x.id)}</td><td class="c">${esc(x.pp)}</td><td>${esc(x.pri)}</td><td class="q">${nf(x.q)}</td><td class="c" style="font-size:11px">${esc(x.wp)}</td><td style="${dwCls(x.dw)}">${esc(x.dw)}</td></tr>`).join("") +
-      `</tbody></table><div class="note">・押したときに Rodeo の商品リストから読んだ内容です（未付与のビンに入っている商品。同じビンの一部がスキャナーに入っている場合も、ビンの商品はすべて出します）。リンクは Rodeo と同じ先を開きます。</div>`;
+      `</tbody></table>`;
   }
   function loadItems(){
     const body = document.getElementById("pkItemsBody"), r = R(); if (!body || !itemReq || !r) return;
@@ -6452,7 +6470,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${rlink(b.items[0] && b.items[0].binH, b.bin)}</td><td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:#dc2626">${nf(b.un)}</td><td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") + `</tbody></table>` + itemTable(B)
         : `<div class="note">未付与のビンはありません。</div>`) : "") +
       (!B ? `<div class="note">ビンの一覧は、Rodeo の進捗管理シート送信（sheetsync-15）が動くと出ます。</div>` : "") +
-      `<div class="note">・未付与＝Rodeoの残り − スキャナーに入っている数。まだ誰のスキャナーにも入っていない分です。<br>・「いない」のエリアは、そのエリアでピックしている人がいないため、このままでは付与されにくいところです。<br>・ビンの「NonPick」は Rodeo の NonPickable（キャンセルなどの理由でピックできない分）。オーダー（残り）には含まれますが、未付与のビンの個数には入れていません。</div></div>`;
+      `</div>`;
     return h;
   }
   document.addEventListener("click", e => {
