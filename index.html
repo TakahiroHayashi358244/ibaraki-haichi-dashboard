@@ -5394,7 +5394,7 @@ window.ODR = (function(){
   // シフト内の区切り：日勤＝その日の20:00まで、夜勤＝翌朝8:00まで（今のシフト表示に合わせる）
   //  C4 は時間がたつと 1st・2nd… がずれていくので、列の名前ではなく見出しのCPT時刻で分ける
   //  区切りは表示している配置の日付（当日／翌日）に合わせる：その日付を D として
-  //    日勤＝D の 20:00 まで、夜勤＝D の朝 8:00 まで（D の夜勤は前日20:00〜D の8:00。例：20日夜〜21日朝は21日分の夜勤）
+  //    日勤＝D の 20:00 まで、夜勤＝D の翌朝 8:00 まで（D の夜勤は D の20:00〜翌朝8:00。配置・名簿と同じ。例：20日夜〜21日朝は20日分の夜勤）
   function planDate(){
     const X = window.X_NEXT, s = X && (X.on ? X.nextDate && X.nextDate() : X.today && X.today());
     const d = s ? new Date(s + "T00:00:00") : new Date(); d.setHours(0, 0, 0, 0); return d;
@@ -5403,7 +5403,7 @@ window.ODR = (function(){
   //   例：日勤の画面のまま 20:00 を過ぎたら、翌朝 8:00（夜勤）までのCPTをシフト内として数える
   function shiftCut(){
     const d = planDate();
-    d.setHours(curShift === "夜勤" ? 8 : 20, 0, 0, 0);
+    if (curShift === "夜勤"){ d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); } else d.setHours(20, 0, 0, 0);
     let t = d.getTime(); const now = Date.now();
     while (t < now) t += 12 * 3600000;
     return t;
@@ -6035,6 +6035,7 @@ window.PKL = (function(){
   const RADIO_API = "https://radio-lending.takahiro884.workers.dev/api/mobile/attendees";
   const FLOORS = ["6F", "5F", "4F", "3F", "2F"];
   const AUTO_TAG = "自動(ピック)";
+  const PROMOTE_H = 5, QUIET_MIN = 20;   // 翌日分の自動反映（朝5:00）の前後20分は自動修正を止める
 
   let rbins = null, rissues = null, rtotes = null;
   // 大きいデータ（ビン・トート・Scan不可の商品）は常に受け取らず、画面を開いたときだけ読む（Firebase の読み込み量を減らす）
@@ -6279,7 +6280,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${!x.passed && x.t - Date.now() < 12 * 3600000 ? `<small>${leftTxt(x.t)}</small>` : ""}</span>`).join("")}` +
       `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
-      `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
+      `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動（翌日分の自動反映の前後${QUIET_MIN}分は止める${quietNow() ? "・今は停止中" : ""}）／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
       `<div class="clk">${hm(Date.now())}</div><button class="x" title="閉じる" id="pklX">×</button>`;
     hd.querySelectorAll(".chip").forEach(c => c.onclick = () => {
       const k = c.dataset.c;
@@ -6722,8 +6723,18 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   });
 
   /* ---------- 配置の自動修正 ---------- */
+  // 自動修正を止めるとき：翌日分の自動反映（5:00）の前後20分（4:40〜5:20）と、5:00を過ぎても反映がまだ終わっていない間
+  //   反映が終わったあと、前日の夜勤の人は配置にいないので動かされない（夜勤は止める必要がない）
+  function quietNow(){
+    const d = new Date(), mins = d.getHours() * 60 + d.getMinutes(), at = PROMOTE_H * 60;
+    if (mins >= at - QUIET_MIN && mins < at + QUIET_MIN) return true;
+    const X = window.X_NEXT, ymd = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (mins >= at && X && X.date === ymd && X.today && X.today() < ymd) return true;   // 今日の分の翌日分があるのに、まだ当日に反映されていない
+    return false;
+  }
   async function tick(){
     const r = R(); if (!ready || !r || !auto.on || isNext()) return;
+    if (quietNow()) return;
     const now = Date.now();
     if (lease && lease.pc !== X_PC && now - lease.at < LEASE_MS) return;   // 別のPCが担当
     lease = {pc:X_PC, at:now};
