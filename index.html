@@ -5232,6 +5232,8 @@ table.od-t small.od-air{margin-left:7px;font-size:12px;font-weight:800;color:#03
 table.od-t td .fl{display:inline-block;color:#fff;font-weight:800;border-radius:6px;padding:1px 9px;font-family:inherit}
 table.od-t td.bar{width:34%;min-width:260px}
 table.od-t td.od-go{cursor:pointer}
+table.od-t td.od-pk{cursor:pointer;text-decoration:underline dotted #94a3b8;text-underline-offset:3px}
+table.od-t td.od-pk:hover{background:#e0f2fe;color:#0c4a6e}
 table.od-t td.od-go:hover .od-sbar .in{box-shadow:0 0 0 2px #0f766e}
 .od-sec details{scroll-margin-top:10px}
 .od-sec details.od-flash{animation:odFlash 1.4s ease}
@@ -5370,6 +5372,15 @@ window.ODR = (function(){
     return list;
   }
   const cptSum = (rows, i) => rows.reduce((s, r) => s + num(r[i]), 0);
+  // 残り個数のセルを押すと、ピックの付与先（Picking Console 連携・PKL）を開く（2026-11-30）
+  //   data-pk="フロア|CPTのキー|Pick Area"　CPTのキー＝時刻(ms)・passed・future
+  function pkKey(i){ const x = cpts().find(c => c.i === i); return !x ? "" : /passed/i.test(x.h) ? "passed" : /future/i.test(x.h) ? "future" : x.t ? String(x.t) : ""; }
+  function pkAttr(f, i, area, v){
+    if (!v || !window.PKL) return "";
+    const k = pkKey(i); if (!k) return "";
+    const x = cpts().find(c => c.i === i);
+    return ` class="od-pk" data-pk="${esc([f, k, String(area || "").trim()].join("|"))}" data-pkl="${esc(x ? x.label : "")}" data-pkv="${v}" title="押すと付与先・コンテナを表示"`;
+  }
   // 当日分（Future を除く）の CPT とその色
   const CPT_COLORS = ["#0f766e", "#2563eb", "#7c3aed", "#d97706", "#db2777", "#0891b2", "#65a30d"];
   const todayCpts = () => cpts().filter(x => x.inShift);
@@ -5619,10 +5630,10 @@ window.ODR = (function(){
     { const L = cpts();
       if (L.length){
         h += `<div class="od-sec"><h3>CPT別のオーダー</h3><table class="od-t"><thead><tr><th>フロア</th>${L.map(x => `<th style="${x.next ? "color:#c2410c" : x.inShift ? "" : "color:#94a3b8;background:#f1f5f9"}">${x.inShift ? "" : "<small>シフト外</small><br>"}${esc(x.label)}${x.next ? "<br><small>" + leftTxt(x) + "</small>" : ""}</th>`).join("")}<th>合計</th></tr></thead><tbody>`;
-        S.fs.forEach(x => { h += `<tr><td><span class="fl" style="background:hsl(${floorHue(x.f)},55%,42%)">${x.f}</span></td>${L.map(c => { const v = cptSum(x.rows, c.i); return `<td style="${c.passed && v ? "color:#dc2626;font-weight:800" : c.next ? "color:#c2410c;font-weight:800" : ""}">${nf(v)}</td>`; }).join("")}<td><b>${nf(L.reduce((s, c) => s + cptSum(x.rows, c.i), 0))}</b></td></tr>`; });
+        S.fs.forEach(x => { h += `<tr><td><span class="fl" style="background:hsl(${floorHue(x.f)},55%,42%)">${x.f}</span></td>${L.map(c => { const v = cptSum(x.rows, c.i); return `<td${pkAttr(x.f, c.i, "", v)} style="${c.passed && v ? "color:#dc2626;font-weight:800" : c.next ? "color:#c2410c;font-weight:800" : ""}">${nf(v)}</td>`; }).join("")}<td><b>${nf(L.reduce((s, c) => s + cptSum(x.rows, c.i), 0))}</b></td></tr>`; });
         const all = allRows();
-        h += `<tr class="tot"><td>合計</td>${L.map(c => `<td>${nf(cptSum(all, c.i))}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0))}</td></tr></tbody></table>
-          <div class="od-note">・Passed（CPTを過ぎた分）が残っているところは赤、次のCPTはオレンジで表示します。</div></div>`;
+        h += `<tr class="tot"><td>合計</td>${L.map(c => `<td${pkAttr("", c.i, "", cptSum(all, c.i))}>${nf(cptSum(all, c.i))}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0))}</td></tr></tbody></table>
+          <div class="od-note">・Passed（CPTを過ぎた分）が残っているところは赤、次のCPTはオレンジで表示します。数字を押すと、誰に付与されているか・どのコンテナかを表示します（Picking Console 連携）。</div></div>`;
       }
     }
     // フロアごとの明細（Pickゾーン別・Process Path × Pick Area）
@@ -5638,8 +5649,8 @@ window.ODR = (function(){
       else {
         h += `<table class="od-t"><thead><tr><th>${esc(S.c.h[S.c.iPP] || "Process Path")}</th><th style="text-align:left">${esc(S.c.h[S.c.iPA] || "Pick Area")}</th>${S.c.nums.map(i => `<th>${esc(S.c.h[i]).replace(/\n/g, "<br>")}</th>`).join("")}</tr></thead><tbody>`;
         const sums = S.c.nums.map(() => 0);
-        x.rows.forEach(r => { h += `<tr><td>${esc(r[S.c.iPP])}</td><td style="text-align:left">${esc(r[S.c.iPA])}</td>${S.c.nums.map((i, k) => { sums[k] += num(r[i]); const v = num(r[i]); return `<td>${v ? nf(v) : ""}</td>`; }).join("")}</tr>`; });
-        h += `<tr class="tot"><td>合計</td><td></td>${sums.map(v => `<td>${v ? nf(v) : ""}</td>`).join("")}</tr></tbody></table>`;
+        x.rows.forEach(r => { h += `<tr><td>${esc(r[S.c.iPP])}</td><td style="text-align:left">${esc(r[S.c.iPA])}</td>${S.c.nums.map((i, k) => { sums[k] += num(r[i]); const v = num(r[i]); return `<td${pkAttr(x.f, i, r[S.c.iPA], v)}>${v ? nf(v) : ""}</td>`; }).join("")}</tr>`; });
+        h += `<tr class="tot"><td>合計</td><td></td>${sums.map((v, k) => `<td${pkAttr(x.f, S.c.nums[k], "", v)}>${v ? nf(v) : ""}</td>`).join("")}</tr></tbody></table>`;
       }
       h += `</div></details>`;
     });
@@ -5806,7 +5817,417 @@ window.ODR = (function(){
   setInterval(decorate, 60000);   // 「何分前」と古さの色を更新
   setTimeout(decorate, 300);
 
-  return {open, close, refresh, editCfg, setCol, decorate, goFloor, _tog, _stats: stats, _set: d => { data = d; paintAll(); }};
+  return {open, close, refresh, editCfg, setCol, decorate, goFloor, _tog, _stats: stats, _set: d => { data = d; paintAll(); },
+    // 直近CPTのピック状況（PKL）から C4 のオーダーを読むため（2026-11-30）
+    _pick: () => ({data, cols, cpts, zoneOf, rowsOf, num})};
+})();
+</script>
+
+<script>
+/* =================================================================
+   直近CPTのピック状況（Picking Console 連携）2026-11-30
+   ・Picking Console の Tampermonkey「Picking Console Sync」が、Firebase の pickLive に1分ごとに書く
+       pickers … ピッカーごと：今のエリア（f・z）・ロケ・コンテナ・Active・そのゾーンに入った時刻（since）
+       sc      … スキャナー内のピック（ピッカー × エリア × ExSD ごとの数量）
+   ・C4（階層別オーダー）の CPT 別オーダー数と並べて、フロア → ゾーン → 人 で表示する
+   ・配置の自動修正：同じフロア・ゾーンで10分続けてピックしていて、配置と違う人を Pick のそのゾーンへ移す
+       他工程・待機・Pick の別ゾーンにいる人も対象
+       動かすのは担当のPC1台だけ（pickAuto/lease）。翌日の配置を表示しているPCは動かさない
+       記録は操作の記録（opLog）に「自動(ピック)」として残り、「1つ戻す」で戻せる
+       一度移した人は、別のゾーンへ移るまで同じ移動をくり返さない（手で戻した場合も）
+   ・ログイン名 → 名前：個人別UPH（間接打刻管理）の名簿と、機器管理（radio-lending）の出勤者で照合
+   ================================================================= */
+window.PKL = (function(){
+  const AUTO_MIN = 10;                    // 配置と違うゾーンでこの分数ピックが続いたら移す
+  const LEASE_MS = 3 * 60000;             // 担当PCの引き継ぎ
+  const STALE_MIN = 5;                    // pickLive がこれより古ければ自動修正しない
+  const RADIO_API = "https://radio-lending.takahiro884.workers.dev/api/mobile/attendees";
+  const FLOORS = ["6F", "5F", "4F", "3F", "2F"];
+  const AUTO_TAG = "自動(ピック)";
+
+  let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = "", ready = false;
+  const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
+  const pad = n => String(n).padStart(2, "0");
+  const hm = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+  const nf = n => Math.round(n || 0).toLocaleString("ja-JP");
+  const norm = s => (typeof uphNorm === "function" ? uphNorm(s) : String(s || "").replace(/\s/g, "").toLowerCase());
+  const minKey = t => Math.round(t / 60000);
+  const isNext = () => !!(window.X_NEXT && X_NEXT.on);
+
+  /* ---------- 名前の照合 ---------- */
+  function loadRadio(){
+    if (Date.now() - radioAt < 5 * 60000) return;
+    radioAt = Date.now();
+    fetch(RADIO_API, {cache:"no-store"}).then(r => r.json()).then(j => { radio = j; paint(); }).catch(e => console.warn("PKL 出勤者", e));
+  }
+  // ログイン名 → 名前の候補
+  function aliasNames(){
+    const m = {};
+    const add = (a, n) => { a = String(a || "").trim().toLowerCase(); n = String(n || "").trim(); if (!a || !n || /^\d+$/.test(n)) return; (m[a] = m[a] || []).includes(n) || m[a].push(n); };
+    const up = typeof uphPeople !== "undefined" ? uphPeople : [];
+    (up || []).forEach(p => add(p.alias, p.name));
+    if (radio){
+      const al = radio.aliases || {}, emp = radio.emp || {};
+      (radio.list || []).forEach(x => { const b = String(x.key || "").trim().toUpperCase(); if (al[b]) add(al[b], x.inputName || x.accountName || (emp[b] || {}).name); });
+      Object.keys(al).forEach(b => { if (emp[b]) add(al[b], emp[b].name); });
+    }
+    return m;
+  }
+  let nameMap = {}, personCache = new Map();
+  function rebuild(){ nameMap = aliasNames(); personCache = new Map(); }
+  // ログイン名 → 配置の人（見つからない・2人以上当たるときは null）
+  function personOf(u){
+    if (personCache.has(u)) return personCache.get(u);
+    const ks = (nameMap[u] || []).map(norm).filter(Boolean);
+    let hit = ks.length ? DB.people.filter(p => !p.admin && (ks.includes(norm(displayName(p))) || ks.includes(norm(p.name)))) : [];
+    if (hit.length > 1){ const s = hit.filter(p => p.shift === curShift); if (s.length) hit = s; }
+    const p = hit.length === 1 ? hit[0] : null;
+    personCache.set(u, p);
+    return p;
+  }
+  const jpName = (u, pk) => { const p = personOf(u); if (p) return displayName(p); const n = (nameMap[u] || [])[0]; return n || (pk && pk.n) || u; };
+
+  /* ---------- 配置の場所 ---------- */
+  function targetLoc(z){
+    const sec = (typeof PICK_ZONE_LAYOUT !== "undefined" && PICK_ZONE_LAYOUT.secName) || "Pick";
+    const zs = typeof pickZoneNames === "function" ? pickZoneNames() : [];
+    return zs.includes(z) ? `OUT|${sec}|${z}` : `OUT|${sec}`;
+  }
+  const placedZone = loc => { const a = String(loc || "").split("|"); return a[0] === "OUT" && a.length === 3 ? a[2] : ""; };
+
+  /* ---------- C4 の CPT とオーダー ---------- */
+  function c4(){ return window.ODR && ODR._pick ? ODR._pick() : null; }
+  function cptList(){
+    const P = c4(); if (!P || !P.data) return [];
+    const now = Date.now();
+    return P.cpts().filter(x => x.t && !x.future).sort((a, b) => a.t - b.t).map(x => ({i:x.i, t:x.t, passed:x.t < now, next:x.next, label:hm(x.t)}));
+  }
+  function curCpt(){
+    const L = cptList();
+    if (sel === "all") return null;
+    let c = L.find(x => String(x.t) === sel);
+    if (!c){ c = L.find(x => x.next) || L.find(x => !x.passed) || null; sel = c ? String(c.t) : "all"; }
+    return c;
+  }
+  // フロア・ゾーンのオーダー数（cpt＝null なら Future 以外の全CPT）
+  function orders(f, z, cpt){
+    const P = c4(); if (!P || !P.data) return 0;
+    const c = P.cols(), idx = cpt ? [cpt.i] : P.cpts().filter(x => !x.future).map(x => x.i);
+    return P.rowsOf(f).filter(r => P.zoneOf(r, c) === z).reduce((s, r) => s + idx.reduce((a, i) => a + P.num(r[i]), 0), 0);
+  }
+  const inCpt = (row, cpt) => !cpt || minKey(row.t) === minKey(cpt.t);
+
+  /* ---------- 集計 ---------- */
+  function build(){
+    rebuild();
+    const cpt = curCpt(), now = Date.now();
+    const pickers = Object.entries((live && live.pickers) || {}).map(([u, pk]) => Object.assign({u}, pk));
+    const sc = ((live && live.sc) || []).filter(r => inCpt(r, cpt));
+    const byUser = {}; sc.forEach(r => { byUser[r.u] = (byUser[r.u] || 0) + (r.q || 0); });
+    const zoneOrder = (typeof pickZoneNames === "function" ? pickZoneNames() : []);
+    const F = {};
+    FLOORS.forEach(f => {
+      const zs = new Set();
+      pickers.filter(p => p.f === f && p.z).forEach(p => zs.add(p.z));
+      sc.filter(r => r.f === f && r.z).forEach(r => zs.add(r.z));
+      const P = c4(); if (P && P.data){ const c = P.cols(); P.rowsOf(f).forEach(r => { const z = P.zoneOf(r, c); if (z) zs.add(z); }); }
+      const zones = [...zs].sort((a, b) => { const ia = zoneOrder.indexOf(a), ib = zoneOrder.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); })
+        .map(z => {
+          const od = orders(f, z, cpt), as = sc.filter(r => r.f === f && r.z === z).reduce((s, r) => s + (r.q || 0), 0);
+          const ps = pickers.filter(p => p.f === f && p.z === z).sort((a, b) => (b.a - a.a) || (byUser[b.u] || 0) - (byUser[a.u] || 0)).map(p => {
+            const per = personOf(p.u);
+            const pf = per ? floorOf(per) : "", pl = per ? locOf(per) : "";
+            const mis = !per ? "none" : (pf !== f || placedZone(pl) !== z ? "diff" : "");
+            return Object.assign({}, p, {name:jpName(p.u, p), q:byUser[p.u] || 0, per, pf, pl, mis, autoDone:done[p.u] === `${p.since}|${p.f}|${p.z}`, mins:p.since ? Math.floor((now - p.since) / 60000) : 0});
+          });
+          // このゾーンのピックを持っているのに、今は別のゾーンにいる人（付与先）
+          const here = new Set(ps.map(p => p.u)), away = {};
+          sc.filter(r => r.f === f && r.z === z && !here.has(r.u)).forEach(r => { away[r.u] = (away[r.u] || 0) + (r.q || 0); });
+          const aw = Object.entries(away).map(([u, q]) => { const pk = (live.pickers || {})[u]; return {name:jpName(u, pk), q, at:pk && pk.f ? pk.f + "-" + pk.z : ""}; });
+          return {z, od, as, un:Math.max(0, od - as), ps, aw};
+        }).filter(Z => Z.od > 0 || Z.ps.length || Z.as > 0);
+      F[f] = {zones, od:zones.reduce((s, Z) => s + Z.od, 0), as:zones.reduce((s, Z) => s + Z.as, 0), un:zones.reduce((s, Z) => s + Z.un, 0), n:zones.reduce((s, Z) => s + Z.ps.filter(p => p.a).length, 0)};
+    });
+    const all = FLOORS.map(f => F[f]);
+    return {cpt, F, od:all.reduce((s, x) => s + x.od, 0), as:all.reduce((s, x) => s + x.as, 0), un:all.reduce((s, x) => s + x.un, 0),
+      n:pickers.filter(p => p.a).length, mis:all.reduce((s, x) => s + x.zones.reduce((a, Z) => a + Z.ps.filter(p => p.a && p.mis === "diff").length, 0), 0)};
+  }
+
+  /* ---------- 画面 ---------- */
+  function css(){
+    if (document.getElementById("pklCss")) return;
+    const s = document.createElement("style"); s.id = "pklCss";
+    s.textContent = `
+.btn.pkbtn{background:#1d4ed8;color:#fff;border-color:#1d4ed8;font-weight:800;display:inline-flex;align-items:center;gap:6px}
+.btn.pkbtn:hover{background:#1e40af;border-color:#1e40af;color:#fff}
+.btn.pkbtn .ob{background:rgba(255,255,255,.22);border-radius:6px;padding:0 6px;font-family:ui-monospace,Menlo,monospace;font-size:11px}
+.btn.pkbtn.warn .ob{background:#f59e0b;color:#111}
+.btn.pkbtn.stale{opacity:.6}
+header.hc4 .btn.pkbtn .ol{display:none}
+#pklModal{position:fixed;inset:0;z-index:9000;background:rgba(15,23,42,.45);display:none;align-items:flex-start;justify-content:center;padding:18px}
+#pklModal.open{display:flex}
+#pklModal .pk{background:#eef1f5;border-radius:10px;width:min(1680px,100%);max-height:calc(100vh - 36px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.35);color:#1f2937}
+#pklModal .hd{background:#0f172a;color:#fff;padding:9px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#pklModal .hd h2{font-size:17px;margin:0}
+#pklModal .hd .sub{font-size:12px;color:#94a3b8}
+#pklModal .hd .sub.ng{color:#fca5a5;font-weight:700}
+#pklModal .chips{display:flex;gap:5px;flex-wrap:wrap}
+#pklModal .chip{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:3px 9px;font-size:13px;color:#cbd5e1;cursor:pointer}
+#pklModal .chip.on{background:#f59e0b;color:#111;border-color:#f59e0b;font-weight:700}
+#pklModal .chip.past{color:#f87171}
+#pklModal .chip small{margin-left:4px;font-size:11px}
+#pklModal .auto{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:12px}
+#pklModal .tg{border:none;border-radius:10px;padding:2px 11px;font-weight:700;cursor:pointer;background:#475569;color:#e2e8f0}
+#pklModal .tg.on{background:#16a34a;color:#fff}
+#pklModal .x{background:none;border:none;color:#cbd5e1;font-size:20px;cursor:pointer;padding:0 4px}
+#pklModal .bd{overflow:auto;padding:0 0 12px}
+#pklModal .sum{display:flex;gap:10px;padding:12px 16px;flex-wrap:wrap}
+#pklModal .k{background:#fff;border-radius:8px;padding:7px 14px;box-shadow:0 1px 2px rgba(0,0,0,.08);min-width:150px}
+#pklModal .k .l{font-size:12px;color:#64748b}#pklModal .k .v{font-size:25px;font-weight:800}
+#pklModal .k.warn .v{color:#dc2626}#pklModal .k.ok .v{color:#0f766e}
+#pklModal .grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;padding:0 16px}
+#pklModal .fl{background:#fff;border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.08);overflow:hidden;align-self:start}
+#pklModal .fh{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;background:#0f766e;color:#fff;font-weight:800}
+#pklModal .fh span{font-size:12px;font-weight:600}
+#pklModal .z{border-top:1px solid #e5e7eb;padding:6px 8px}
+#pklModal .zh{display:flex;justify-content:space-between;font-size:12px;color:#475569;margin-bottom:4px}
+#pklModal .zh b{font-size:14px;color:#111}#pklModal .zh .od b{color:#0f766e}
+#pklModal .p{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #2563eb;border-radius:5px;padding:4px 6px;margin-bottom:4px;font-size:12px}
+#pklModal .p .n{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pklModal .p .c{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pklModal .p .q{grid-row:span 2;align-self:center;text-align:right;font-size:11px;color:#64748b}
+#pklModal .p .q b{display:block;font-size:17px;color:#111}
+#pklModal .p.mv{border-left-color:#f59e0b;background:#fffbeb}
+#pklModal .p.off{opacity:.55;border-left-color:#94a3b8}
+#pklModal .tag{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:3px;background:#fde68a;color:#92400e;margin-left:4px;font-weight:600}
+#pklModal .tag.done{background:#dcfce7;color:#166534}
+#pklModal .tag.gray{background:#e2e8f0;color:#475569}
+#pklModal .un{font-size:12px;color:#b91c1c;background:#fef2f2;border-radius:4px;padding:3px 6px;margin-top:2px}
+#pklModal .un.sm{color:#9a3412;background:#fff7ed}
+#pklModal .empty{padding:10px;font-size:12px;color:#94a3b8}
+#pklModal .log{margin:12px 16px 0;background:#fff;border-radius:8px;padding:8px 12px;font-size:12px;color:#475569;box-shadow:0 1px 2px rgba(0,0,0,.08);line-height:1.7}
+#pklModal .log b{color:#111}
+#pklModal .msg{margin:12px 16px 0;padding:10px 12px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:13px}`;
+    document.head.appendChild(s);
+  }
+  function modal(){
+    let m = document.getElementById("pklModal");
+    if (!m){
+      m = document.createElement("div"); m.id = "pklModal";
+      m.innerHTML = `<div class="pk"><div class="hd" id="pklHd"></div><div class="bd" id="pklBd"></div></div>`;
+      m.addEventListener("click", e => { if (e.target === m) close(); });
+      document.body.appendChild(m);
+    }
+    return m;
+  }
+  const isOpen = () => { const m = document.getElementById("pklModal"); return !!(m && m.classList.contains("open")); };
+  function open(){ css(); modal().classList.add("open"); loadRadio(); paint(); }
+  function close(){ const m = document.getElementById("pklModal"); if (m) m.classList.remove("open"); }
+
+  function liveAge(){ return live && live.at ? Math.floor((Date.now() - live.at) / 60000) : null; }
+  function paintModal(B){
+    const hd = document.getElementById("pklHd"), bd = document.getElementById("pklBd");
+    if (!hd || !bd) return;
+    const L = cptList(), age = liveAge(), stale = age == null || age >= STALE_MIN;
+    const P = c4(), c4at = P && P.data && P.data.at;
+    const holder = lease && Date.now() - lease.at < LEASE_MS ? (lease.pc === X_PC ? "このPC" : "PC " + lease.pc) : "なし";
+    hd.innerHTML =
+      `<h2>直近CPTのピック状況</h2>` +
+      `<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前・更新が止まっています）` : "") : "未受信"} / C4 ${c4at ? hm(c4at) : "未受信"}</span>` +
+      `<div class="chips">${L.map(x => `<span class="chip${String(x.t) === sel ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${x.next ? `<small>あと${Math.max(0, Math.round((x.t - Date.now()) / 60000))}分</small>` : ""}</span>`).join("")}` +
+      `<span class="chip${sel === "all" ? " on" : ""}" data-c="all">全CPT</span></div>` +
+      `<div class="auto">配置の自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button>` +
+      `<span style="color:#94a3b8">${AUTO_MIN}分続いたら移動・担当 ${esc(holder)}${isNext() ? "・翌日表示中のこのPCでは動かしません" : ""}</span></div>` +
+      `<button class="x" title="閉じる" id="pklX">×</button>`;
+    hd.querySelectorAll(".chip").forEach(c => c.onclick = () => { sel = c.dataset.c; paint(); });
+    hd.querySelector("#pklX").onclick = close;
+    hd.querySelector("#pklTg").onclick = () => { const r = R(); if (r) r.set(r.rRef("pickAuto/on"), !auto.on); };
+
+    if (!live){ bd.innerHTML = `<div class="msg">Picking Console からのデータを待っています。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div>`; return; }
+    const lbl = B.cpt ? B.cpt.label + " の" : "全CPTの";
+    let h = `<div class="sum">
+      <div class="k"><div class="l">${esc(lbl)}オーダー（C4）</div><div class="v">${nf(B.od)}</div></div>
+      <div class="k ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(B.as)}</div></div>
+      <div class="k${B.un ? " warn" : ""}"><div class="l">未付与</div><div class="v">${nf(B.un)}</div></div>
+      <div class="k"><div class="l">ピック中の人（Active）</div><div class="v">${B.n}人</div></div>
+      <div class="k${B.mis ? " warn" : ""}"><div class="l">配置とずれている人</div><div class="v">${B.mis}人</div></div></div><div class="grid">`;
+    FLOORS.forEach(f => {
+      const X = B.F[f];
+      h += `<div class="fl"><div class="fh">${f}<span>付与 ${nf(X.as)} / 未付与 ${nf(X.un)}・${X.n}人</span></div>`;
+      if (!X.zones.length) h += `<div class="empty">オーダー・ピッカーなし</div>`;
+      X.zones.forEach(Z => {
+        h += `<div class="z"><div class="zh"><b>${esc(Z.z)}</b><span class="od">オーダー <b>${nf(Z.od)}</b>${Z.as ? `・付与 ${nf(Z.as)}` : ""}</span></div>`;
+        Z.ps.forEach(p => {
+          const off = !p.a, loc = String(p.l || "").replace(/^P-\d+-/, "");
+          let tag = "";
+          if (p.mis === "none") tag = `<span class="tag gray">配置に見当たらない</span>`;
+          else if (p.mis === "diff") tag = p.autoDone ? `<span class="tag done">自動で移動</span>` : `<span class="tag">ずれ ${p.mins}分</span>`;
+          else if (p.autoDone) tag = `<span class="tag done">自動で移動</span>`;
+          const where = p.mis === "diff" ? `　配置 ${esc(X_place(p.pf, p.pl))}` : "";
+          const st = off ? `　停止 ${p.t ? Math.floor((Date.now() - p.t) / 60000) : "-"}分` : "";
+          h += `<div class="p${p.mis === "diff" && !off ? " mv" : ""}${off ? " off" : ""}" title="${esc(p.u)}${p.n ? "／" + esc(p.n) : ""}"><span class="n">${esc(p.name)}${tag}</span><span class="q">付与<b>${nf(p.q)}</b></span>` +
+               `<span class="c">${esc(p.c || "-")}・${esc(loc || "-")}${where}${st}</span></div>`;
+        });
+        if (Z.aw.length) h += `<div class="un sm" style="color:#1e40af;background:#eff6ff">付与先（別のゾーンで作業中）：${Z.aw.map(x => `${esc(x.name)} ${nf(x.q)}${x.at ? `（今 ${esc(x.at)}）` : ""}`).join("・")}</div>`;
+        if (Z.od > 0 && !Z.ps.some(p => p.a)) h += `<div class="un">ピックしている人なし：オーダー ${nf(Z.od)}${Z.un !== Z.od ? `（未付与 ${nf(Z.un)}）` : ""}</div>`;
+        else if (Z.un > 0) h += `<div class="un sm">未付与 ${nf(Z.un)}</div>`;
+        h += `</div>`;
+      });
+      h += `</div>`;
+    });
+    h += `</div>`;
+    const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
+    h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
+    const st = bd.scrollTop; bd.innerHTML = h; bd.scrollTop = st;
+  }
+  function headerBtn(B){
+    let b = document.getElementById("pklBtn");
+    if (!b){
+      const s = document.getElementById("orderBtn") || document.querySelector("header .btn.summary"); if (!s) return;
+      b = document.createElement("button"); b.id = "pklBtn"; b.className = "btn pkbtn"; b.type = "button";
+      b.title = "直近CPTのピック状況（Picking Console）"; b.onclick = open;
+      s.insertAdjacentElement("afterend", b);
+    }
+    const age = liveAge();
+    b.classList.toggle("stale", age == null || age >= STALE_MIN);
+    b.classList.toggle("warn", !!(B && B.mis));
+    b.innerHTML = `<span class="ol">ピック</span>${B && live ? `<span class="ob">${B.n}人${B.mis ? `・ずれ${B.mis}` : ""}</span>` : ""}`;
+  }
+  function paint(){
+    if (!ready) return;
+    css();
+    let B = null;
+    try { B = build(); } catch (e) { console.warn("PKL build", e); }
+    headerBtn(B);
+    if (isOpen() && B) paintModal(B);
+  }
+
+  /* ---------- 残り個数からの詳細（階層別オーダー画面の数字を押したとき） ----------
+     data-pk="フロア|CPTのキー|Pick Area"（フロア・Pick Area は空＝全体）
+     その CPT・エリアのピックが、誰のスキャナーに入っているか（付与先）と、その人が今使っているコンテナ・今いる場所を出す */
+  function keyMatch(t, key){
+    if (key === "all") return true;
+    if (key === "passed") return t < Date.now();
+    if (key === "future"){ const P = c4(), ts = P && P.data ? P.cpts().filter(x => x.t).map(x => x.t) : []; return ts.length ? t > Math.max(...ts) + 60000 : false; }
+    return minKey(t) === minKey(Number(key));
+  }
+  function drillCss(){
+    if (document.getElementById("pklDrillCss")) return;
+    const s = document.createElement("style"); s.id = "pklDrillCss";
+    s.textContent = `
+#pklDrill{position:fixed;inset:0;z-index:9100;background:rgba(15,23,42,.35);display:flex;align-items:flex-start;justify-content:center;padding:60px 18px}
+#pklDrill .dk{background:#fff;border-radius:10px;width:min(980px,100%);max-height:calc(100vh - 120px);overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);color:#1f2937}
+#pklDrill .dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e5e7eb;position:sticky;top:0;background:#fff}
+#pklDrill .dh h3{margin:0;font-size:17px}
+#pklDrill .dh .sub{font-size:12px;color:#64748b}
+#pklDrill .dh .sub.ng{color:#dc2626;font-weight:700}
+#pklDrill .dh button{margin-left:auto;background:none;border:none;font-size:20px;color:#64748b;cursor:pointer}
+#pklDrill .tiles{display:flex;gap:10px;padding:12px 16px}
+#pklDrill .t{border:1px solid #e5e7eb;border-radius:8px;padding:6px 14px;min-width:120px}
+#pklDrill .t .l{font-size:12px;color:#64748b}#pklDrill .t .v{font-size:24px;font-weight:800}
+#pklDrill .t.ok .v{color:#0f766e}#pklDrill .t.ng .v{color:#dc2626}
+#pklDrill h4{margin:6px 16px 4px;font-size:13px;color:#334155}
+#pklDrill table{width:calc(100% - 32px);margin:0 16px 10px;border-collapse:collapse;font-size:13px}
+#pklDrill th{background:#f1f5f9;color:#475569;font-size:11px;font-weight:800;text-align:left;padding:6px 8px;border-bottom:1px solid #e5e7eb}
+#pklDrill td{padding:6px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+#pklDrill td.n{font-weight:700}#pklDrill td.q{text-align:right;font-weight:800;font-size:15px}
+#pklDrill td.c{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+#pklDrill tr.off td{color:#94a3b8}
+#pklDrill .tag{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:3px;background:#fde68a;color:#92400e;margin-left:4px;font-weight:600}
+#pklDrill .tag.gray{background:#e2e8f0;color:#475569}
+#pklDrill .note{margin:0 16px 14px;font-size:12px;color:#64748b;line-height:1.6}
+#pklDrill .msg{margin:12px 16px;padding:10px 12px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:13px}`;
+    document.head.appendChild(s);
+  }
+  function drill(f, key, area, label, v){
+    drillCss(); rebuild(); loadRadio();
+    let el = document.getElementById("pklDrill");
+    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    const a = String(area || "").trim().toLowerCase(), now = Date.now();
+    const age = liveAge(), stale = age == null || age >= STALE_MIN;
+    const title = `${f || "全フロア"}${a ? "・" + area : ""}　${label || ""}　残り ${nf(v)}`;
+    let h = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3><span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
+    if (!live){ el.innerHTML = h + `<div class="msg">Picking Console からのデータがまだありません。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div></div>`; return; }
+    const pk = live.pickers || {};
+    const sc = (live.sc || []).filter(r => keyMatch(r.t, key) && (!f || r.f === f) && (!a || String(r.a || "").toLowerCase() === a));
+    const by = {};
+    sc.forEach(r => { const o = by[r.u] || (by[r.u] = {u:r.u, q:0, areas:{}}); o.q += r.q || 0; o.areas[r.a] = (o.areas[r.a] || 0) + (r.q || 0); });
+    const asg = Object.values(by).sort((x, y) => y.q - x.q), asq = asg.reduce((s, x) => s + x.q, 0);
+    const here = Object.entries(pk).filter(([u, p]) => !by[u] && p.a && (a ? String(p.pa || "").toLowerCase() === a : (f ? p.f === f : true))).map(([u, p]) => Object.assign({u}, p));
+    h += `<div class="tiles"><div class="t"><div class="l">残り（C4）</div><div class="v">${nf(v)}</div></div>
+      <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(asq)}</div></div>
+      <div class="t${v - asq > 0 ? " ng" : ""}"><div class="l">未付与</div><div class="v">${nf(Math.max(0, v - asq))}</div></div></div>`;
+    const row = (u, q, areas) => {
+      const p = pk[u] || {}, per = personOf(u), off = !p.a;
+      const at = p.f ? `${p.f}-${p.z}` : "-", loc = String(p.l || "").replace(/^P-\d+-/, "");
+      const moved = a && p.pa && String(p.pa).toLowerCase() !== a;
+      const st = off ? `停止 ${p.t ? Math.floor((now - p.t) / 60000) : "-"}分` : "ピック中";
+      const pl = per ? X_place(floorOf(per), locOf(per)) : `<span class="tag gray">配置に見当たらない</span>`;
+      const ar = !a && areas ? Object.entries(areas).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・") : "";
+      return `<tr class="${off ? "off" : ""}"><td class="n">${esc(jpName(u, p))}<div style="font-weight:400;font-size:11px;color:#94a3b8">${esc(u)}</div></td>` +
+        (q != null ? `<td class="q">${nf(q)}</td>` : "") +
+        `<td class="c">${esc(p.c || "-")}</td><td>${esc(at)}<span class="c" style="color:#64748b">　${esc(loc)}</span>${moved ? `<span class="tag">別エリアで作業中</span>` : ""}</td><td>${st}</td><td>${pl}</td>${!a && q != null ? `<td class="c">${ar}</td>` : ""}</tr>`;
+    };
+    h += `<h4>付与されている人（このピックがスキャナーに入っている人）</h4>`;
+    h += asg.length
+      ? `<table><thead><tr><th>名前</th><th style="text-align:right">付与</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
+      : `<div class="note">まだ誰にも付与されていません。</div>`;
+    if (here.length){
+      h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}で今ピックしている人（この残りの付与はなし）</h4>`;
+      h += `<table><thead><tr><th>名前</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
+    }
+    h += `<div class="note">・付与＝Picking Console の In Scanner（スキャナーに入っているピック）。コンテナは、その人が最後にピックしたトート（これから入る予定のトート）です。トートが満杯になると替わります。<br>・残り（C4）は C4 の数、付与・未付与は Picking Console の数です。取得の時刻が違うため、少しずれることがあります。</div></div>`;
+    el.innerHTML = h;
+  }
+  document.addEventListener("click", e => {
+    const td = e.target.closest && e.target.closest("[data-pk]"); if (!td) return;
+    const [f, k, a] = String(td.dataset.pk).split("|");
+    drill(f, k, a, td.dataset.pkl, Number(td.dataset.pkv) || 0);
+  });
+
+  /* ---------- 配置の自動修正 ---------- */
+  async function tick(){
+    const r = R(); if (!ready || !r || !auto.on || isNext()) return;
+    const now = Date.now();
+    if (lease && lease.pc !== X_PC && now - lease.at < LEASE_MS) return;   // 別のPCが担当
+    lease = {pc:X_PC, at:now};
+    try { await r.set(r.rRef("pickAuto/lease"), lease); } catch (e) { return; }
+    if (!live || !live.at || now - live.at > STALE_MIN * 60000) return;
+    rebuild();
+    const moved = [];
+    Object.entries(live.pickers || {}).forEach(([u, pk]) => {
+      if (!pk.a || !pk.f || !pk.z || !pk.since || now - pk.since < AUTO_MIN * 60000) return;
+      const mark = `${pk.since}|${pk.f}|${pk.z}`;
+      if (done[u] === mark) return;
+      const p = personOf(u); if (!p) return;
+      const to = targetLoc(pk.z);
+      if (floorOf(p) === pk.f && locOf(p) === to) return;
+      const mins = Math.floor((now - pk.since) / 60000);
+      X_record(X_snap([p]), `${AUTO_TAG}：${displayName(p)}：${X_place(floorOf(p), locOf(p))} → ${X_place(pk.f, to)}（${pk.f}-${pk.z}で${mins}分ピック）`);
+      X_movePeople([p], pk.f, to);
+      done[u] = mark; r.set(r.rRef("pickAuto/done/" + u), mark).catch(() => {});
+      moved.push(displayName(p));
+    });
+    // 1日以上前の記録は消す
+    Object.entries(done).forEach(([u, m]) => { if (now - Number(String(m).split("|")[0]) > 86400000){ delete done[u]; r.remove(r.rRef("pickAuto/done/" + u)).catch(() => {}); } });
+    if (moved.length){ render(); if (typeof X_toast === "function") X_toast(`ピックの場所に合わせて配置を移しました：${moved.join("・")}`); paint(); }
+  }
+
+  /* ---------- 起動 ---------- */
+  function init(){
+    const r = R();
+    if (!r || !window.fbReady || typeof DB === "undefined"){ setTimeout(init, 1000); return; }
+    ready = true;
+    r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); });
+    r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
+    loadRadio(); paint();
+    setInterval(() => { loadRadio(); paint(); }, 60000);
+    setInterval(tick, 60000);
+    setTimeout(tick, 15000);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
+  return {open, close, paint, drill, _build:build, _tick:tick, _set:(l, a) => { if (l !== undefined) live = l; if (a) { auto = a; } paint(); }};
 })();
 </script>
 
