@@ -5436,17 +5436,17 @@ window.ODR = (function(){
     const sum = (xs, k) => xs.reduce((s, x) => s + (Number(x[k]) || 0), 0);
     const cell = (v, kind, g, cls, rv) => v ? `<td class="od-rf ${cls || ""}" data-rf="${kind}|${g.key}|${g.xs.map(x => x.t || 0).join(",")}" data-rfl="${esc(g.label)}" data-rfv="${rv != null ? rv : v}" title="押すと中身">${nf(v)}</td>` : `<td style="color:#cbd5e1">0</td>`;
     const pkOf = x => x.pk != null ? Number(x.pk) || 0 : Number(x.pip) || 0;
-    let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo・${hm(CF.at)} 取得）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>オーダー（未ピック）</th><th>Pick済み</th><th>Pack済み</th><th style="text-align:left">Pick・Pack の進み</th></tr></thead><tbody>`;
+    let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo・${hm(CF.at)} 取得）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>オーダー（未ピック）</th><th>Pick済み</th><th>Pack待ち</th><th>Pack済み</th><th style="text-align:left">Pick・Pack の進み</th></tr></thead><tbody>`;
     groups.forEach(g => {
       const np = sum(g.xs, "np"), pk = g.xs.reduce((s, x) => s + pkOf(x), 0), mp = sum(g.xs, "mp") + sum(g.xs, "mpv"), nn = sum(g.xs, "nonpick");
       const tot = np + pk + mp; if (!tot) return;
       const pkDone = pk + mp;
       const two = (lb, done, col) => { const pc = Math.round(done / tot * 100); return `<div class="od-f2" title="${lb} ${nf(done)}／総数 ${nf(tot)}（${pc}%）　残り ${nf(tot - done)}"><span>${lb}</span><s><i style="width:${(done / tot * 100).toFixed(1)}%;background:${col}"></i></s><b>${pc}%</b></div>`; };
       h += `<tr class="${g.next ? "nx" : ""}"><td style="${g.passed && (np + pk) ? "color:#dc2626;font-weight:800" : g.next ? "color:#c2410c;font-weight:800" : ""}">${esc(g.label)}${g.next ? `<br><small>${leftTxt({t: g.t})}</small>` : ""}</td>` +
-        cell(np, "np", g, "b", Math.max(0, np - nn)) + cell(pk, "pip", g, "b") + `<td style="color:#0f766e;font-weight:800">${nf(mp)}</td>` +
+        cell(np, "np", g, "b", Math.max(0, np - nn)) + `<td style="font-weight:800;color:#0e7490">${nf(pk + mp)}</td>` + cell(pk, "pip", g, "b") + `<td style="color:#0f766e;font-weight:800">${nf(mp)}</td>` +
         `<td class="bar">${two("Pick済み", pkDone, "#0e7490")}${two("Pack済み", mp, "#be185d")}</td></tr>`;
     });
-    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。オーダー＝PickingNotYetPicked、Pick済み＝PickingPicked、Pack済み＝ManifestPending。棒は総数（オーダー＋Pick済み＋Pack済み）に対する割合で、Pick の棒は Pack済みも含めた「ピックが終わった分」です。<br>・オーダーを押すと付与先・未付与、Pick済みを押すとフロアごとのトートを表示します。</div></div>`;
+    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。オーダー＝PickingNotYetPicked、Pick済み＝ピックが終わった分（Pack待ち＋Pack済み）、Pack待ち＝PickingPicked（Pick済みで未Pack）、Pack済み＝ManifestPending。棒は総数（オーダー＋Pick済み＋Pack済み）に対する割合で、Pick の棒は Pack済みも含めた「ピックが終わった分」です。<br>・オーダーを押すと付与先・未付与、Pack待ちを押すとフロアごとのトート（注文数・Dwell）を表示します。</div></div>`;
   }
   // 残り個数のセルを押すと、ピックの付与先（Picking Console 連携・PKL）を開く（2026-11-30）
   //   data-pk="フロア|CPTのキー|Pick Area"　CPTのキー＝時刻(ms)・passed・future
@@ -6594,21 +6594,57 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     drillCss();
     let el = document.getElementById("pklDrill");
     if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    el.classList.remove("wide");
     return h => { el.innerHTML = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3>${srcLine().replace("　／", "")}<button data-x title="閉じる">×</button></div>${h}</div>`; };
   }
   const inTs = (t, ts) => ts.some(x => (x === 0 && !t) || (x && t && minKey(x) === minKey(t)));
   const dwCls = d0 => { const d = String(d0 || "").normalize("NFKC"); const h = (String(d).match(/(\d+)\s*d/) ? +RegExp.$1 * 24 : 0) + (String(d).match(/(\d+)\s*h/) ? +String(d).match(/(\d+)\s*h/)[1] : 0); return h >= 4 ? "color:#dc2626;font-weight:800" : h >= 2 ? "color:#c2410c;font-weight:700" : ""; };
+  // Pack待ち（Pick済み・未Pack＝PickingPicked）のトートをフロアごとのカードで出す（Rodeo 集計 Pack mode と同じ考え方）
+  //   トートごとに注文数（行数）と最大 Dwell。多い順。カードを押すと「済」の印（このPCに保存）
+  const dwH = d0 => { const d = String(d0 || "").normalize("NFKC"); const dd = d.match(/(\d+)\s*d/i), hh = d.match(/(\d+)\s*h/i); return (dd ? +dd[1] * 24 : 0) + (hh ? +hh[1] : 0); };
+  const dwStyle = h => { if (h <= 0) return "background:#d4edda;color:#155724"; const r = Math.min(h, 7) / 7; return `background:hsl(${Math.round(120 * (1 - r))},${Math.round(75 + r * 15)}%,${Math.round(88 - r * 34)}%);color:${r >= .75 ? "#fff" : "#222"}`; };
+  const TCHK = "pkl_tote_chk";
+  const getChk = () => { try { return new Set(JSON.parse(localStorage.getItem(TCHK) || "[]")); } catch (e) { return new Set(); } };
+  const setChk = s => { try { localStorage.setItem(TCHK, JSON.stringify([...s].slice(-3000))); } catch (e) {} };
   function rfTotes(ts, label, v){
     const P = c4(), T = ((P && P.data && P.data.totes) || []).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(x[0], ts));
-    const show = popup(`Scan待ち　${label}　${nf(v)}個`);
-    if (!T.length){ show(`<div class="note" style="margin-top:12px">トートの明細がありません（Rodeo 送信が sheetsync-16 になると出ます。この先30時間のCPTが対象です）。</div>`); return; }
-    const byF = {}; T.forEach(x => { const f = x[2] || "?"; byF[f] = byF[f] || {q:0, n:0}; byF[f].q += Number(x[3]) || 0; byF[f].n++; });
-    const rows = T.slice().sort((a, b) => String(a[2]).localeCompare(String(b[2])) || String(a[1]).localeCompare(String(b[1])));
-    show(`<div class="tiles">${Object.keys(byF).sort().reverse().map(f => `<div class="t"><div class="l">${esc(f)}</div><div class="v">${nf(byF[f].q)}</div><div class="l">${byF[f].n}件</div></div>`).join("")}</div>
-      <table><thead><tr><th>フロア</th><th>トート</th><th style="text-align:right">数量</th><th>Dwell</th><th>Process Path</th></tr></thead><tbody>` +
-      rows.map(x => `<tr><td>${esc(x[2] || "-")}</td><td class="c" style="font-weight:700">${esc(x[1])}</td><td class="q">${nf(x[3])}</td><td style="${dwCls(x[4])}">${esc(x[4] || "")}</td><td class="c">${esc(x[5] || "")}</td></tr>`).join("") +
-      `</tbody></table><div class="note">・Scan待ち＝PickingPicked（InProgress・InTransit・AtDestination。ピック済みでScan前）。トート名（tsX4F…）からフロアを出しています。Dwell が2時間以上はオレンジ、4時間以上は赤。</div>`);
+    const show = popup(`Pack待ち（Pick済み・未Pack）　${label}　${nf(v)}個`);
+    const el = document.getElementById("pklDrill"); if (el) el.classList.add("wide");
+    if (!T.length){ show(`<div class="note" style="margin-top:12px">トートの明細がありません（この先30時間のCPTが対象です）。</div>`); return; }
+    const FL = ["6F", "5F", "4F", "3F", "2F"], by = {};
+    T.forEach(x => { const f = x[2] || "?", id = String(x[1]); const F = by[f] || (by[f] = {n: 0, m: new Map()}); const q = Number(x[3]) || 1; F.n += q;
+      const o = F.m.get(id) || {id, n: 0, h: 0}; o.n += q; o.h = Math.max(o.h, dwH(x[4])); F.m.set(id, o); });
+    const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
+    const chk = getChk();
+    const sum = `<div class="tg-sum">${fls.map(f => `<div class="t"><div class="l">${esc(f)}</div><div class="v">${nf(by[f].n)}<small>注文</small></div><div class="l">トート ${by[f].m.size}</div></div>`).join("")}<div class="t tot"><div class="l">合計</div><div class="v">${nf(fls.reduce((s, f) => s + by[f].n, 0))}<small>注文</small></div><div class="l">トート ${fls.reduce((s, f) => s + by[f].m.size, 0)}</div></div></div>`;
+    const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>カードを押すと「済」（もう一度で戻す）<button type="button" data-tclr>済をすべて解除</button></div>`;
+    const cols = fls.map(f => { const L = [...by[f].m.values()].sort((a, b) => b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
+      return `<div class="tg-col"><div class="tg-h">${esc(f)}<small>トート ${L.length}・注文 ${nf(by[f].n)}</small></div>${L.map((o, k) => `<div class="tg-c${chk.has(o.id) ? " done" : ""}" data-tote="${esc(o.id)}"><span class="no">${k + 1}</span><span class="id">${esc(o.id.replace(/^tsX\dF/i, ""))}<small>${esc((o.id.match(/^tsX\dF/i) || [""])[0])}</small></span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+    show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
+    const box = document.getElementById("pklDrill");
+    box.querySelectorAll("[data-tote]").forEach(c => c.onclick = () => { const s = getChk(), id = c.dataset.tote; s.has(id) ? s.delete(id) : s.add(id); setChk(s); c.classList.toggle("done", s.has(id)); });
+    const clr = box.querySelector("[data-tclr]"); if (clr) clr.onclick = () => { setChk(new Set()); box.querySelectorAll(".tg-c.done").forEach(c => c.classList.remove("done")); };
   }
+  (() => { const st = document.createElement("style"); st.textContent = `
+#pklDrill.wide .dk{width:min(1700px,96vw)}
+#pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
+#pklDrill .tg-sum .t{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px}
+#pklDrill .tg-sum .t.tot{background:#fef9c3;border-color:#fde68a}
+#pklDrill .tg-sum .l{font-size:12px;font-weight:800;color:#475569}
+#pklDrill .tg-sum .v{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}#pklDrill .tg-sum .v small{font-size:11px;margin-left:3px;color:#475569}
+#pklDrill .tg-lg{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:700;color:#475569;margin-bottom:8px}
+#pklDrill .tg-lg span{padding:1px 7px;border-radius:4px;font-weight:800}#pklDrill .tg-lg .sp{flex:1;padding:0}
+#pklDrill .tg-lg button{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:2px 8px;font:inherit;cursor:pointer}
+#pklDrill .tg-grid{display:grid;gap:8px;align-items:start}
+#pklDrill .tg-col{background:#f8fafc;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
+#pklDrill .tg-h{font-size:16px;font-weight:900;padding:2px 4px 4px;display:flex;justify-content:space-between;align-items:baseline}#pklDrill .tg-h small{font-size:11px;color:#475569}
+#pklDrill .tg-c{display:grid;grid-template-columns:20px 1fr auto 42px;align-items:center;gap:6px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:4px 6px;cursor:pointer;font-variant-numeric:tabular-nums}
+#pklDrill .tg-c:hover{border-color:#2563eb}
+#pklDrill .tg-c .no{font-size:10px;color:#94a3b8;text-align:right}
+#pklDrill .tg-c .id{font-family:ui-monospace,Menlo,monospace;font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#pklDrill .tg-c .id small{font-size:9.5px;color:#94a3b8;margin-left:4px}
+#pklDrill .tg-c b{font-size:15px}
+#pklDrill .tg-c i{font-style:normal;text-align:center;border-radius:5px;font-size:12px;font-weight:800;padding:1px 0}
+#pklDrill .tg-c.done{background:#e6f4ea;color:#6b7280}#pklDrill .tg-c.done .id{text-decoration:line-through}#pklDrill .tg-c.done i{opacity:.5}`; document.head.appendChild(st); })();
   function rfIssues(type, ts, label, v){
     const L = ((rissues && rissues.items) ? (Array.isArray(rissues.items) ? rissues.items : Object.values(rissues.items)) : []).filter(x => x.type === type && inTs(x.t, ts));
     const show = popup(`${type === "Scanned" ? "Scan不可（Scanned）" : "ProblemSolving"}　${label}　${nf(v)}個`);
