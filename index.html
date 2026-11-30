@@ -5232,6 +5232,12 @@ table.od-t small.od-air{margin-left:7px;font-size:12px;font-weight:800;color:#03
 table.od-t td .fl{display:inline-block;color:#fff;font-weight:800;border-radius:6px;padding:1px 9px;font-family:inherit}
 table.od-t td.bar{width:34%;min-width:260px}
 table.od-t td.od-go{cursor:pointer}
+table.od-flow td.od-rf{cursor:pointer;text-decoration:underline dotted #94a3b8;text-underline-offset:3px;font-weight:800}
+table.od-flow td.od-rf:hover{background:#e0f2fe}
+table.od-flow td.od-rf.b{color:#1e3a8a}table.od-flow td.od-rf.g{color:#64748b}table.od-flow td.od-rf.r{color:#dc2626}
+table.od-flow tr.nx td{background:#fff7ed}
+.od-fbar{display:flex;height:14px;border-radius:4px;overflow:hidden;background:#f1f5f9;min-width:220px}.od-fbar i{display:block;height:100%}
+table.od-flow td.bar small{color:var(--sub);font-size:11px}
 .od-pkp{cursor:pointer}.od-kpi.od-pkp:hover{border-color:#2563eb;background:#eff6ff}
 table.od-t td.od-pkp{text-decoration:underline dotted #94a3b8;text-underline-offset:3px}table.od-t td.od-pkp:hover{background:#e0f2fe}
 table.od-t td.od-pk{cursor:pointer;text-decoration:underline dotted #94a3b8;text-underline-offset:3px}
@@ -5374,6 +5380,30 @@ window.ODR = (function(){
     return list;
   }
   const cptSum = (rows, i) => rows.reduce((s, r) => s + num(r[i]), 0);
+  /* ---------- CPTごとの流れ（Rodeo の表の数。2026-11-30） ----------
+     未ピック＝PickingNotYetPicked − NonPickable、NonPick＝PickingNotYetPickedNonPickable、Scan待ち＝PickingPickedInProgress、
+     Scan不可＝Scanned、PS＝ProblemSolving、完了＝ManifestPending（Scan が正常に終わった個数） */
+  function flowHtml(){
+    const F = data && data.flow; if (!F || !F.length) return "";
+    const now = Date.now(), up = F.filter(x => x.t && x.t >= now).sort((a, b) => a.t - b.t);
+    const groups = [];
+    const past = F.filter(x => !x.t || x.t < now); if (past.length) groups.push({label: "Passed", key: "passed", xs: past, passed: true});
+    up.slice(0, 7).forEach((x, i) => groups.push({label: `${["1st","2nd","3rd"][i] || (i + 1) + "th"} ${hm(x.t)}`, key: String(x.t), xs: [x], next: i === 0, t: x.t}));
+    if (up.length > 7) groups.push({label: "Future", key: "future", xs: up.slice(7)});
+    const sum = (xs, k) => xs.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+    const cell = (v, kind, g, cls) => v ? `<td class="od-rf ${cls || ""}" data-rf="${kind}|${g.key}|${g.xs.map(x => x.t || 0).join(",")}" data-rfl="${esc(g.label)}" data-rfv="${v}" title="押すと中身">${nf(v)}</td>` : `<td style="color:#cbd5e1">0</td>`;
+    let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>未ピック</th><th>NonPick</th><th>Scan待ち</th><th>Scan不可</th><th>PS</th><th>完了</th><th style="text-align:left">流れ（完了 ← Scan待ち ← 未ピック）</th></tr></thead><tbody>`;
+    groups.forEach(g => {
+      const np = Math.max(0, sum(g.xs, "np") - sum(g.xs, "nonpick")), nn = sum(g.xs, "nonpick"), pip = sum(g.xs, "pip"), sc = sum(g.xs, "sc"), ps = sum(g.xs, "ps"), mp = sum(g.xs, "mp");
+      const tot = np + nn + pip + sc + ps + mp; if (!tot) return;
+      const seg = (v, col, lb) => v ? `<i style="width:${v / tot * 100}%;background:${col}" title="${lb} ${nf(v)}"></i>` : "";
+      const pct = tot ? Math.round(mp / tot * 100) : 0;
+      h += `<tr class="${g.next ? "nx" : ""}"><td style="${g.passed && (np + pip) ? "color:#dc2626;font-weight:800" : g.next ? "color:#c2410c;font-weight:800" : ""}">${esc(g.label)}${g.next ? `<br><small>${leftTxt({t: g.t})}</small>` : ""}</td>` +
+        cell(np, "np", g, "b") + cell(nn, "nonpick", g, "g") + cell(pip, "pip", g, "b") + cell(sc, "sc", g, "r") + cell(ps, "ps", g, "r") + `<td style="color:#0f766e;font-weight:800">${nf(mp)}</td>` +
+        `<td class="bar"><div class="od-fbar">${seg(mp, "#0f766e", "完了")}${seg(pip, "#2563eb", "Scan待ち")}${seg(sc + ps, "#dc2626", "Scan不可・PS")}${seg(np, "#f59e0b", "未ピック")}${seg(nn, "#94a3b8", "NonPick")}</div><small>完了 ${pct}%</small></td></tr>`;
+    });
+    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（2分ごと）。未ピック＝PickingNotYetPicked から NonPick（NonPickable）を除いた数、Scan待ち＝PickingPickedInProgress、Scan不可＝Scanned、PS＝ProblemSolving、完了＝ManifestPending。<br>・数字を押すと中身：未ピック＝付与先・未付与のビン、Scan待ち＝フロアごとのトート、Scan不可・PS＝商品（Rodeo の商品リストと同じリンク）。</div></div>`;
+  }
   // 残り個数のセルを押すと、ピックの付与先（Picking Console 連携・PKL）を開く（2026-11-30）
   //   data-pk="フロア|CPTのキー|Pick Area"　CPTのキー＝時刻(ms)・passed・future
   function pkKey(i){ const x = cpts().find(c => c.i === i); return !x ? "" : /passed/i.test(x.h) ? "passed" : /future/i.test(x.h) ? "future" : x.t ? String(x.t) : ""; }
@@ -5518,7 +5548,8 @@ window.ODR = (function(){
   const asRows = v => Array.isArray(v) ? v.map(r => Array.isArray(r) ? r : Object.values(r || {})) : Object.values(v || {}).map(r => Array.isArray(r) ? r : Object.values(r || {}));
   function normalize(v){
     if (!v || !v.floors) return null;
-    const o = {ok: true, at: v.at || null, header: Array.isArray(v.header) ? v.header : Object.values(v.header || {}), floors: {}, sender: v.sender || null};
+    const o = {ok: true, at: v.at || null, header: Array.isArray(v.header) ? v.header : Object.values(v.header || {}), floors: {}, sender: v.sender || null,
+      flow: v.flow ? (Array.isArray(v.flow) ? v.flow : Object.values(v.flow)) : null, totes: v.totes ? (Array.isArray(v.totes) ? v.totes : Object.values(v.totes)) : null};
     FLOORS.forEach(f => { const x = v.floors[f] || {}; o.floors[f] = {at: x.at || v.at || null, rows: asRows(x.rows)}; });
     return o;
   }
@@ -5649,6 +5680,8 @@ window.ODR = (function(){
       ・シフト内CPT別＝Passed と、シフトの区切り（日勤は20:00、夜勤は翌朝8:00）までのCPTの個数。区切りより後のCPTと Future はシフト外として除きます。帯の長さは当日分の多さ（いちばん多いフロアが満幅）、中の区切りはCPTごとの比率です（合計行は全体の比率）。<br>
       ・目安人数＝Pick の総人数をオーダー比で配分した人数。過不足が <span class="od-pm minus">マイナス</span> のフロアは人が足りず、<span class="od-pm plus">プラス</span> のフロアは余裕があります。</div>`;
 
+    // CPTごとの流れ（Rodeo）：未ピック → Scan待ち → 完了。NonPick・Scan不可・ProblemSolving は脇に
+    h += flowHtml();
     // CPT 別 × フロア
     { const L = cpts();
       if (L.length){
@@ -5868,7 +5901,7 @@ window.PKL = (function(){
   const FLOORS = ["6F", "5F", "4F", "3F", "2F"];
   const AUTO_TAG = "自動(ピック)";
 
-  let rbins = null;   // Rodeo の残りのビン（rodeoBins：{at, items:[[t, bin, area, qty, cls, pp]]}）
+  let rbins = null, rissues = null;   // rodeoIssues：Scan不可・ProblemSolving の商品   // Rodeo の残りのビン（rodeoBins：{at, items:[[t, bin, area, qty, cls, pp]]}）
   let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = "", ready = false;
   const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
   const pad = n => String(n).padStart(2, "0");
@@ -5922,6 +5955,9 @@ window.PKL = (function(){
 
   /* ---------- C4 の CPT とオーダー ---------- */
   function c4(){ return window.ODR && ODR._pick ? ODR._pick() : null; }
+  // 残り（C4／Rodeo）の取得時刻
+  const srcLine = () => { const P = c4(), at = P && P.data && P.data.at; if (!at) return ""; const m = Math.floor((Date.now() - at) / 60000);
+    return `<span class="sub${m >= 8 ? " ng" : ""}">残り：${srcName()} ${hm(at)} 取得${m >= 3 ? `（${m}分前）` : ""}　／</span>`; };
   const srcName = () => { const P = c4(); return P && P.src === "c4" ? "C4" : "Rodeo"; };
   function cptList(){
     const P = c4(); if (!P || !P.data) return [];
@@ -6174,7 +6210,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     const a = String(area || "").trim().toLowerCase(), now = Date.now();
     const age = liveAge(), stale = age == null || age >= STALE_MIN;
     const title = `${f || "全フロア"}${a ? "・" + area : ""}　${label || ""}　残り ${nf(v)}`;
-    let h = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3><span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
+    let h = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3>${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     if (!live){ el.innerHTML = h + `<div class="msg">Picking Console からのデータがまだありません。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div></div>`; return; }
     const pk = live.pickers || {};
     const sc = (live.sc || []).filter(r => keyMatch(r.t, key) && (!f || r.f === f) && (!a || String(r.a || "").toLowerCase() === a));
@@ -6217,7 +6253,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     return x ? x.i : -1;
   }
   // 未付与のビン：Rodeo の残り（ビン×CPT）から、スキャナーに入っている数（同じビン×CPT）を引く
-  const CLS = ["", "Prioritized", "ピック不可"];
+  const CLS = ["", "Prioritized", "NonPick"];
   function binsFor(f, key, a){
     if (!rbins || !rbins.items) return null;
     const inSc = {};
@@ -6261,11 +6297,11 @@ header.hc4 .btn.pkbtn .ol{display:none}
       rows.map(r => `<tr>${f ? "" : `<td>${r.f}</td>`}<td class="c" style="font-weight:700">${esc(r.ar)}</td><td class="q">${nf(r.n)}</td><td class="q" style="color:#0f766e">${nf(r.as)}</td><td class="q" style="color:${r.un ? "#dc2626" : "#94a3b8"}">${nf(r.un)}</td>` +
         `<td>${r.inArea.length ? names(r.inArea) : `<span class="tag">いない</span>${r.onFloor ? `<span style="font-size:11px;color:#64748b">　${r.f}でピック中 ${r.onFloor}人</span>` : ""}`}</td><td>${r.inZone.length ? names(r.inZone) : "-"}</td>${B && !a ? (() => { const L = B.filter(b => String(b.area).toLowerCase() === r.ar.toLowerCase() && b.f === r.f); return `<td class="c" title="${esc(L.map(b => b.bin + " " + b.un).join("\n"))}">${L.slice(0, 3).map(b => esc(b.bin)).join("<br>")}${L.length > 3 ? `<br><span style="color:#64748b">ほか ${L.length - 3}ビン</span>` : L.length ? "" : "-"}</td>`; })() : ""}</tr>`).join("") +
       `</tbody></table>` +
-      (B && a ? (B.length ? `<h4>未付与のビン（${B.length}ビン・${nf(B.reduce((s, b) => s + b.un, 0))}個）</h4><table><thead><tr><th>ビン</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>区分</th><th>Process Path</th></tr></thead><tbody>` +
+      (B && a ? (B.length ? `<h4>未付与のビン（${B.filter(b => b.cls !== 2).length}ビン・${nf(B.filter(b => b.cls !== 2).reduce((s, b) => s + b.un, 0))}個${B.some(b => b.cls === 2) ? `／NonPick ${nf(B.filter(b => b.cls === 2).reduce((s, b) => s + b.un, 0))}個` : ""}）</h4><table><thead><tr><th>ビン</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>区分</th><th>Process Path</th></tr></thead><tbody>` +
         B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${esc(b.bin)}</td><td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:#dc2626">${nf(b.un)}</td><td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") + `</tbody></table>`
         : `<div class="note">未付与のビンはありません。</div>`) : "") +
       (!B ? `<div class="note">ビンの一覧は、Rodeo の進捗管理シート送信（sheetsync-15）が動くと出ます。</div>` : "") +
-      `<div class="note">・未付与＝Rodeoの残り − スキャナーに入っている数。まだ誰のスキャナーにも入っていない分です。<br>・「いない」のエリアは、そのエリアでピックしている人がいないため、このままでは付与されにくいところです。<br>・ビンの「ピック不可」は Rodeo の NonPickable（HardCapped など）。今はピックできない分です。</div></div>`;
+      `<div class="note">・未付与＝Rodeoの残り − スキャナーに入っている数。まだ誰のスキャナーにも入っていない分です。<br>・「いない」のエリアは、そのエリアでピックしている人がいないため、このままでは付与されにくいところです。<br>・ビンの「NonPick」は Rodeo の NonPickable（キャンセルなどの理由でピックできない分）。残り・未付与の数には入れていません。</div></div>`;
     return h;
   }
   document.addEventListener("click", e => {
@@ -6281,7 +6317,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     let el = document.getElementById("pklDrill");
     if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
     const now = Date.now(), age = liveAge(), stale = age == null || age >= STALE_MIN;
-    let h = `<div class="dk"><div class="dh"><h3>${esc(f || "全フロア")}　今ピックが付与されている人</h3><span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
+    let h = `<div class="dk"><div class="dh"><h3>${esc(f || "全フロア")}　今ピックが付与されている人</h3>${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     if (!live){ el.innerHTML = h + `<div class="msg">Picking Console からのデータがまだありません。</div></div>`; return; }
     const pk = live.pickers || {}, L = cptList(), next = L.find(x => x.next) || L.find(x => !x.passed);
     const by = {};
@@ -6331,6 +6367,53 @@ header.hc4 .btn.pkbtn .ol{display:none}
     pickPeople(b.dataset.pkp || "");
   });
 
+  /* ---------- CPTごとの流れ（Rodeo）の数字を押したとき ---------- */
+  function popup(title){
+    drillCss();
+    let el = document.getElementById("pklDrill");
+    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    return h => { el.innerHTML = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3>${srcLine().replace("　／", "")}<button data-x title="閉じる">×</button></div>${h}</div>`; };
+  }
+  const inTs = (t, ts) => ts.some(x => (x === 0 && !t) || (x && t && minKey(x) === minKey(t)));
+  const dwCls = d => { const h = (String(d).match(/(\d+)\s*d/) ? +RegExp.$1 * 24 : 0) + (String(d).match(/(\d+)\s*h/) ? +String(d).match(/(\d+)\s*h/)[1] : 0); return h >= 4 ? "color:#dc2626;font-weight:800" : h >= 2 ? "color:#c2410c;font-weight:700" : ""; };
+  function rfTotes(ts, label, v){
+    const P = c4(), T = ((P && P.data && P.data.totes) || []).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(x[0], ts));
+    const show = popup(`Scan待ち　${label}　${nf(v)}個`);
+    if (!T.length){ show(`<div class="note" style="margin-top:12px">トートの明細がありません（Rodeo 送信が sheetsync-16 になると出ます。この先30時間のCPTが対象です）。</div>`); return; }
+    const byF = {}; T.forEach(x => { const f = x[2] || "?"; byF[f] = byF[f] || {q:0, n:0}; byF[f].q += Number(x[3]) || 0; byF[f].n++; });
+    const rows = T.slice().sort((a, b) => String(a[2]).localeCompare(String(b[2])) || String(a[1]).localeCompare(String(b[1])));
+    show(`<div class="tiles">${Object.keys(byF).sort().reverse().map(f => `<div class="t"><div class="l">${esc(f)}</div><div class="v">${nf(byF[f].q)}</div><div class="l">${byF[f].n}件</div></div>`).join("")}</div>
+      <table><thead><tr><th>フロア</th><th>トート</th><th style="text-align:right">数量</th><th>Dwell</th><th>Process Path</th></tr></thead><tbody>` +
+      rows.map(x => `<tr><td>${esc(x[2] || "-")}</td><td class="c" style="font-weight:700">${esc(x[1])}</td><td class="q">${nf(x[3])}</td><td style="${dwCls(x[4])}">${esc(x[4] || "")}</td><td class="c">${esc(x[5] || "")}</td></tr>`).join("") +
+      `</tbody></table><div class="note">・Scan待ち＝PickingPickedInProgress（ピック済みでScan前）。トート名（tsX4F…）からフロアを出しています。Dwell が2時間以上はオレンジ、4時間以上は赤。</div>`);
+  }
+  function rfIssues(type, ts, label, v){
+    const L = ((rissues && rissues.items) ? (Array.isArray(rissues.items) ? rissues.items : Object.values(rissues.items)) : []).filter(x => x.type === type && inTs(x.t, ts));
+    const show = popup(`${type === "Scanned" ? "Scan不可（Scanned）" : "ProblemSolving"}　${label}　${nf(v)}個`);
+    if (!L.length){ show(`<div class="note" style="margin-top:12px">商品の明細がありません（Rodeo 送信が sheetsync-16 になると出ます）。</div>`); return; }
+    const a = (t, href) => href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(t)}</a>` : esc(t);
+    show(`<table style="margin-top:12px"><thead><tr><th>発送ID</th><th>FN SKU</th><th>発送予定日</th><th>スキャン可能なID</th><th>Process Path</th><th>Pick Priority</th><th style="text-align:right">数量</th><th>Dwell</th></tr></thead><tbody>` +
+      L.map(x => `<tr><td class="c">${a(x.sid, x.sidHref)}</td><td class="c">${a(x.fn, x.fnHref)}</td><td class="c">${esc(x.ex)}</td><td class="c" style="font-weight:700">${a(x.id, x.idHref)}</td><td class="c">${esc(x.pp)}</td><td>${esc(x.pri)}</td><td class="q">${nf(x.q)}</td><td style="${dwCls(x.dw)}">${esc(x.dw)}</td></tr>`).join("") +
+      `</tbody></table><div class="note">・Rodeo の商品リスト（Work Pool＝${type}）と同じ内容です。リンクは Rodeo と同じ先を開きます。</div>`);
+  }
+  function rfNonPick(ts, label, v){
+    const L = (rbins && rbins.items ? (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)) : []).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => Number(x[4]) === 2 && inTs(x[0], ts));
+    const show = popup(`NonPick　${label}　${nf(v)}個`);
+    if (!L.length){ show(`<div class="note" style="margin-top:12px">NonPick のビンの明細がありません（この先12時間のCPTが対象です）。</div>`); return; }
+    show(`<table style="margin-top:12px"><thead><tr><th>フロア</th><th>Pick Area</th><th>ビン</th><th style="text-align:right">数量</th><th>Process Path</th></tr></thead><tbody>` +
+      L.sort((a, b) => String(a[1]).localeCompare(String(b[1]))).map(x => `<tr class="off"><td>${esc(((String(x[1]).match(/^P-(\d+)-/) || [])[1] || "?") + "F")}</td><td class="c">${esc(x[2])}</td><td class="c" style="font-weight:700">${esc(x[1])}</td><td class="q">${nf(x[3])}</td><td class="c">${esc(x[5] || "")}</td></tr>`).join("") +
+      `</tbody></table><div class="note">・NonPick＝PickingNotYetPickedNonPickable（キャンセルなどの理由でピックできない分）。残り・未付与には入れていません。</div>`);
+  }
+  document.addEventListener("click", e => {
+    const td = e.target.closest && e.target.closest("[data-rf]"); if (!td) return;
+    const [kind, key, tsS] = String(td.dataset.rf).split("|"), ts = String(tsS || "").split(",").map(Number), lb = td.dataset.rfl, v = Number(td.dataset.rfv) || 0;
+    if (kind === "np") drill("", key, "", lb, v);
+    else if (kind === "pip") rfTotes(ts, lb, v);
+    else if (kind === "sc") rfIssues("Scanned", ts, lb, v);
+    else if (kind === "ps") rfIssues("ProblemSolving", ts, lb, v);
+    else if (kind === "nonpick") rfNonPick(ts, lb, v);
+  });
+
   /* ---------- 配置の自動修正 ---------- */
   async function tick(){
     const r = R(); if (!ready || !r || !auto.on || isNext()) return;
@@ -6366,6 +6449,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     ready = true;
     r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); });
     r.onValue(r.rRef("rodeoBins"), s => { rbins = s.val(); });
+    r.onValue(r.rRef("rodeoIssues"), s => { rissues = s.val(); });
     r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
     loadRadio(); paint();
     setInterval(() => { loadRadio(); paint(); }, 60000);
