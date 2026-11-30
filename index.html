@@ -5232,6 +5232,8 @@ table.od-t small.od-air{margin-left:7px;font-size:12px;font-weight:800;color:#03
 table.od-t td .fl{display:inline-block;color:#fff;font-weight:800;border-radius:6px;padding:1px 9px;font-family:inherit}
 table.od-t td.bar{width:34%;min-width:260px}
 table.od-t td.od-go{cursor:pointer}
+.od-pkp{cursor:pointer}.od-kpi.od-pkp:hover{border-color:#2563eb;background:#eff6ff}
+table.od-t td.od-pkp{text-decoration:underline dotted #94a3b8;text-underline-offset:3px}table.od-t td.od-pkp:hover{background:#e0f2fe}
 table.od-t td.od-pk{cursor:pointer;text-decoration:underline dotted #94a3b8;text-underline-offset:3px}
 table.od-t td.od-pk:hover{background:#e0f2fe;color:#0c4a6e}
 table.od-t td.od-go:hover .od-sbar .in{box-shadow:0 0 0 2px #0f766e}
@@ -5598,7 +5600,7 @@ window.ODR = (function(){
     </div>`;
     h += `<div class="od-kpis">
       <div class="od-kpi"><div class="l">全体オーダー（${esc(S.m.label)}）</div><div class="v">${nf(S.total)}</div></div>
-      <div class="od-kpi"><div class="l">Pick 配置</div><div class="v">${S.hc}<small>名</small></div><div class="s">LH ${fmtLHval(S.lh)}h</div></div>
+      <div class="od-kpi od-pkp" data-pkp="" title="押すと、今ピックが付与されている人の一覧（Picking Console 連携）"><div class="l">Pick 配置 <small style="color:#94a3b8">▼ 付与中の人</small></div><div class="v">${S.hc}<small>名</small></div><div class="s">LH ${fmtLHval(S.lh)}h</div></div>
       <div class="od-kpi"><div class="l">Pick 処理能力</div><div class="v">${S.perH ? nf(S.perH) : "—"}<small>/h</small></div><div class="s">過去30日UPHの合計</div></div>
       <div class="od-kpi"><div class="l">いちばん時間がかかるフロア</div><div class="v">${S.worst ? S.worst.f + " " + hrsTxt(S.worst.hrs) : "—"}</div><div class="s">${S.noPick.length ? `<b style="color:#b91c1c">Pick配置なし：${S.noPick.join("・")}</b>` : S.worst ? endTxt(S.worst.hrs) + " ごろ消化（全体を均した場合 " + hrsTxt(S.hrs) + "）" : "Pick配置・UPHがあると計算"}</div></div>
     </div>`;
@@ -5612,7 +5614,7 @@ window.ODR = (function(){
       h += `<tr><td><span class="fl" style="background:${col}">${x.f}</span></td>
         <td class="oc">${nf(x.total)}<small class="od-air">Air ${nf(airOf(x.rows))}</small></td>
         <td class="bar od-go" onclick="ODR.goFloor('${x.f}')" title="${x.f} の明細を開く">${cptBar(x.rows, maxToday)}</td>
-        <td>${x.hc}</td><td>${fmtLHval(x.lh)}</td>
+        <td class="od-pkp" data-pkp="${x.f}" title="押すと、${x.f} で今ピックが付与されている人の一覧">${x.hc}</td><td>${fmtLHval(x.lh)}</td>
         <td>${x.perH ? nf(x.perH) : "—"}</td>
         <td>${!x.total ? "—" : x.hc ? hrsTxt(x.hrs) + (x.hrs != null ? `<br><small style="color:var(--sub)">${endTxt(x.hrs)}</small>` : "") : `<b style="color:#b91c1c">配置なし</b>`}</td>
         <td>${x.hc ? nf(x.total / x.hc) : "—"}</td>
@@ -6223,6 +6225,63 @@ header.hc4 .btn.pkbtn .ol{display:none}
     drill(f, k, a, td.dataset.pkl, Number(td.dataset.pkv) || 0);
   });
 
+  /* ---------- Pick 配置を押したとき：今ピックが付与されている人の一覧 ----------
+     付与＝スキャナー内のピックがある人。フロアを指定したときは、そのフロアにいる人・そのフロアのピックを持っている人・そのフロアのPickに配置されている人 */
+  function pickPeople(f){
+    drillCss(); rebuild(); loadRadio();
+    let el = document.getElementById("pklDrill");
+    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    const now = Date.now(), age = liveAge(), stale = age == null || age >= STALE_MIN;
+    let h = `<div class="dk"><div class="dh"><h3>${esc(f || "全フロア")}　今ピックが付与されている人</h3><span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
+    if (!live){ el.innerHTML = h + `<div class="msg">Picking Console からのデータがまだありません。</div></div>`; return; }
+    const pk = live.pickers || {}, L = cptList(), next = L.find(x => x.next) || L.find(x => !x.passed);
+    const by = {};
+    (live.sc || []).forEach(r => {
+      const o = by[r.u] || (by[r.u] = {q:0, nx:0, late:0, floors:{}, areas:{}});
+      o.q += r.q || 0; o.floors[r.f] = (o.floors[r.f] || 0) + (r.q || 0); o.areas[r.a] = (o.areas[r.a] || 0) + (r.q || 0);
+      if (next && minKey(r.t) === minKey(next.t)) o.nx += r.q || 0;
+      if (r.t < now) o.late += r.q || 0;
+    });
+    const us = new Set([...Object.keys(by), ...Object.keys(pk)]);
+    let rows = [...us].map(u => Object.assign({u, p:pk[u] || {}}, by[u] || {q:0, nx:0, late:0, floors:{}, areas:{}}))
+      .filter(x => x.q > 0 && (!f || x.p.f === f || x.floors[f]));
+    rows.sort((a, b) => (b.p.a ? 1 : 0) - (a.p.a ? 1 : 0) || (b.nx - a.nx) || (b.q - a.q));
+    // Pick に配置されているのに付与がない人（このシフト）
+    const isPick = p => { const l = locOf(p); if (X_isSide(l)) return false; const a = String(l).split("|"); return a[0] === "OUT" && (typeof locCat === "function" ? locCat(p) === "Pick" : a[1] === "Pick"); };
+    const hit = new Set(rows.map(x => personOf(x.u)).filter(Boolean));
+    Object.keys(pk).forEach(u => { const pp = personOf(u); if (pp) hit.add(pp); });
+    const idle = DB.people.filter(p => !p.admin && p.shift === curShift && isPick(p) && (!f || floorOf(p) === f) && !hit.has(p));
+    const act = rows.filter(x => x.p.a).length;
+    h += `<div class="tiles"><div class="t ok"><div class="l">付与されている人</div><div class="v">${rows.length}人</div></div>
+      <div class="t"><div class="l">うちピック中（Active）</div><div class="v">${act}人</div></div>
+      <div class="t"><div class="l">付与の合計</div><div class="v">${nf(rows.reduce((s, x) => s + x.q, 0))}</div></div>
+      <div class="t${idle.length ? " ng" : ""}"><div class="l">Pick配置で付与なし</div><div class="v">${idle.length}人</div></div></div>`;
+    if (rows.length){
+      h += `<table><thead><tr><th>名前</th><th style="text-align:right">付与</th><th style="text-align:right">${next ? esc(next.label) + " 分" : "直近CPT"}</th><th style="text-align:right">CPT超過</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th><th>エリア別の付与</th></tr></thead><tbody>` +
+        rows.map(x => {
+          const p = x.p, per = personOf(x.u), off = !p.a;
+          const at = p.f ? `${p.f}-${p.z}` : "-", loc = String(p.l || "").replace(/^P-\d+-/, "");
+          const st = !p.f ? "記録なし" : off ? `停止 ${p.t ? Math.floor((now - p.t) / 60000) : "-"}分` : "ピック中";
+          const pl = per ? X_place(floorOf(per), locOf(per)) : `<span class="tag gray">配置に見当たらない</span>`;
+          const dif = per && p.f && (floorOf(per) !== p.f || placedZone(locOf(per)) !== p.z);
+          const ar = Object.entries(x.areas).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・");
+          return `<tr class="${off ? "off" : ""}"><td class="n">${esc(jpName(x.u, p))}<div style="font-weight:400;font-size:11px;color:#94a3b8">${esc(x.u)}</div></td><td class="q">${nf(x.q)}</td>` +
+            `<td class="q" style="color:${x.nx ? "#c2410c" : "#cbd5e1"}">${nf(x.nx)}</td><td class="q" style="color:${x.late ? "#dc2626" : "#cbd5e1"}">${nf(x.late)}</td>` +
+            `<td class="c">${esc(p.c || "-")}</td><td>${esc(at)}<span class="c" style="color:#64748b">　${esc(loc)}</span></td><td>${st}</td><td>${pl}${dif ? `<span class="tag">ずれ</span>` : ""}</td><td class="c">${ar}</td></tr>`;
+        }).join("") + `</tbody></table>`;
+    } else h += `<div class="note">今ピックが付与されている人はいません。</div>`;
+    if (idle.length){
+      h += `<h4>Pick に配置されているが、ピックの付与がない人（${esc(curShift)}）</h4><table><thead><tr><th>名前</th><th>配置</th></tr></thead><tbody>` +
+        idle.map(p => `<tr><td class="n">${esc(displayName(p))}</td><td>${esc(X_place(floorOf(p), locOf(p)))}</td></tr>`).join("") + `</tbody></table>`;
+    }
+    h += `<div class="note">・付与＝Picking Console の In Scanner（スキャナーに入っているピック）。直近CPT分＝次のCPTのピック、CPT超過＝CPTを過ぎたピック。<br>・「Pick配置で付与なし」は、配置ダッシュボードでPickに置かれていて、Picking Console に付与もピックの記録もない人です（休憩中・別作業中・名前の照合ができていない、など）。</div></div>`;
+    el.innerHTML = h;
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-pkp]"); if (!b) return;
+    pickPeople(b.dataset.pkp || "");
+  });
+
   /* ---------- 配置の自動修正 ---------- */
   async function tick(){
     const r = R(); if (!ready || !r || !auto.on || isNext()) return;
@@ -6264,7 +6323,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     setTimeout(tick, 15000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
-  return {open, close, paint, drill, _build:build, _tick:tick, _set:(l, a) => { if (l !== undefined) live = l; if (a) { auto = a; } paint(); }};
+  return {open, close, paint, drill, pickPeople, _build:build, _tick:tick, _set:(l, a) => { if (l !== undefined) live = l; if (a) { auto = a; } paint(); }};
 })();
 </script>
 
