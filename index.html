@@ -5126,12 +5126,13 @@ body.od-stats-closed #stats{display:none}
 #odBar{display:flex;align-items:center;gap:8px;padding:4px 20px 2px;flex-wrap:wrap}
 #odStatsBtn{flex:none;height:30px;padding:0 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:var(--panel,#fff);color:var(--sub,#64748b);font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap}
 #odStatsBtn:hover{color:var(--txt,#0f172a);border-color:#94a3b8}
-#odCpt,.od-cptm{display:flex;flex:1 1 0;min-width:0;align-items:stretch;gap:5px;margin:0;height:44px;overflow:hidden;cursor:pointer;white-space:nowrap}
-.od-cptm{margin:0 0 14px}
-:is(#odCpt,.od-cptm) .tl{position:relative;flex:1 1 0;min-width:0;height:44px;overflow:hidden}
-:is(#odCpt,.od-cptm) .tl > .cc{position:absolute;top:0;width:208px;transition:left 1.2s linear}
-:is(#odCpt,.od-cptm) .nowl{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #0f172a;z-index:2;pointer-events:none}
-:is(#odCpt,.od-cptm) .nowl span{position:absolute;top:0;left:-19px;width:38px;text-align:center;background:#0f172a;color:#fff;font-size:9px;font-weight:800;border-radius:7px;font-family:ui-monospace,Menlo,monospace;line-height:13px}
+#odCpt,.od-cptm{display:flex;flex:1 1 0;min-width:0;align-items:stretch;gap:5px;margin:0;height:44px;overflow-x:clip;overflow-y:visible;cursor:pointer;white-space:nowrap}
+.od-cptm{margin:0 0 20px}
+#odCpt:not(:empty){margin-bottom:13px}
+:is(#odCpt,.od-cptm) .tl{position:relative;flex:1 1 0;min-width:0;height:44px;overflow-x:clip;overflow-y:visible}
+:is(#odCpt,.od-cptm) .tl > .cc{position:absolute;top:0;z-index:1;width:208px;transition:left 1.2s linear}
+:is(#odCpt,.od-cptm) .nowl{position:absolute;top:-3px;bottom:-4px;width:0;border-left:2px dashed #0f172a;z-index:0;pointer-events:none}
+:is(#odCpt,.od-cptm) .nowl span{position:absolute;top:100%;left:-20px;width:38px;text-align:center;background:#0f172a;color:#fff;font-size:9px;font-weight:800;border-radius:7px;font-family:ui-monospace,Menlo,monospace;line-height:13px}
 :is(#odCpt,.od-cptm) .cc.pst{background:#f8fafc}
 :is(#odCpt,.od-cptm) .cc .v small{font-size:9px;margin-left:3px}
 #odCpt:empty{display:none}
