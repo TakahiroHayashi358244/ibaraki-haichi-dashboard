@@ -5137,6 +5137,22 @@ body.od-stats-closed #stats{display:none}
 #odCpt .cc .a{font-size:9.5px;font-weight:700;color:#0369a1;text-align:right;font-family:ui-monospace,Menlo,monospace}
 #odCpt .cc .a em{font-style:normal;font-family:inherit;margin-right:3px;padding:0 3px;border-radius:3px;background:#e0f2fe}
 #odCpt .cc.next{background:#fff7ed}
+#odCpt .cc:hover{background:#f1f5f9}
+#odCpt .ct small.at{font-size:9px;opacity:.85;font-family:ui-monospace,Menlo,monospace;margin-top:1px}
+#odCpt .ct small.at.old{background:#dc2626;border-radius:3px;padding:0 3px;opacity:1}
+#odCpt .cc.sel{background:#fdf2f8 !important;box-shadow:inset 0 0 0 2px #db2777;opacity:1 !important}
+#odCpt .cc.sel .l,#odCpt .cc.sel .v b{color:#be185d !important}
+#odCpt .cc.sel .l::after{content:" ✕";font-size:9px}
+body.od-focus #odCpt .cc:not(.sel){opacity:.45}
+body.od-focus .ftab .od-badge{background:#db2777 !important;color:#fff !important;box-shadow:0 0 0 2px #fbcfe8;animation:odPulse 1.2s ease-out 2}
+body.od-focus .ftab .od-badge.z0{background:#e2e8f0 !important;color:#94a3b8 !important;box-shadow:none;animation:none}
+body.od-focus .od-chip{background:#db2777 !important;border-color:#db2777 !important;color:#fff !important;box-shadow:0 0 0 2px #fbcfe8}
+body.od-focus .od-chip .on,body.od-focus .od-chip .ol,body.od-focus .od-chip .os,body.od-focus .od-chip .os b{color:#fff !important}
+body.od-focus .x-pz > .od-z{background:#db2777 !important;color:#fff !important;font-size:14px;height:20px;box-shadow:0 0 0 2px #fbcfe8;animation:odPulse 1.2s ease-out 2}
+body.od-focus .x-pz.od-hit{outline:2px solid #db2777;outline-offset:-1px;background:#fdf2f8 !important}
+body.od-focus .x-pz:not(.od-hit) .zl{opacity:.4}
+body.od-focus .x-ftag .od-ft b{color:#be185d !important;font-size:16px}
+@keyframes odPulse{0%{box-shadow:0 0 0 0 rgba(219,39,119,.7)}100%{box-shadow:0 0 0 8px rgba(219,39,119,0)}}
 #odCpt .cc.next .l,#odCpt .cc.next .v b{color:#c2410c}
 #odCpt .cc.late{background:#fef2f2}
 #odCpt .cc.late .l,#odCpt .cc.late .v b{color:#dc2626}
@@ -5339,7 +5355,15 @@ window.ODR = (function(){
   // 数える列（Future含む を含む）は PC ごとに覚える。未設定なら全PC共通の設定、それもなければ全部の合計
   const COL_LS = "haichi_order_col";
   const localCol = () => { try { return localStorage.getItem(COL_LS) || ""; } catch (e) { return ""; } };
+  // CPT の帯で選んだ CPT（押すとそのCPTだけの数で盤面を強調。もう一度押すと解除。このPC・この画面だけ）
+  let focusKey = "";
+  function focusCpt(){ if (!focusKey) return null; const x = cpts().find(c => pkKey(c.i) === focusKey); if (!x) focusKey = ""; return x || null; }
   function metric(){
+    const b = baseMetric(), fx = focusCpt();
+    return fx ? {key: "__focus", baseKey: b.key, label: fx.label + " のみ", idx: [fx.i], focus: fx} : b;
+  }
+  function setFocus(k){ focusKey = focusKey === k ? "" : k; document.body.classList.toggle("od-focus", !!focusKey); paintAll(); }
+  function baseMetric(){
     const c = cols(), want = localCol() || (cfg && cfg.col);
     if (want === "__sum") return {key: "__sum", label: "数値列の合計", idx: c.nums};
     if (want === "__today") return {key: "__today", label: "シフト内のCPT分・" + shiftCutTxt(), idx: cpts().filter(x => x.inShift).map(x => x.i)};
@@ -5384,7 +5408,7 @@ window.ODR = (function(){
      未ピック＝PickingNotYetPicked − NonPickable、NonPick＝PickingNotYetPickedNonPickable、Scan待ち＝PickingPickedInProgress、
      Scan不可＝Scanned、PS＝ProblemSolving、完了＝ManifestPending（Scan が正常に終わった個数） */
   function flowHtml(){
-    const F = data && data.flow; if (!F || !F.length) return "";
+    const CF = curFlow(), F = CF && CF.flow; if (!F || !F.length) return "";
     const now = Date.now(), up = F.filter(x => x.t && x.t >= now).sort((a, b) => a.t - b.t);
     const groups = [];
     const past = F.filter(x => !x.t || x.t < now); if (past.length) groups.push({label: "Passed", key: "passed", xs: past, passed: true});
@@ -5392,7 +5416,7 @@ window.ODR = (function(){
     if (up.length > 7) groups.push({label: "Future", key: "future", xs: up.slice(7)});
     const sum = (xs, k) => xs.reduce((s, x) => s + (Number(x[k]) || 0), 0);
     const cell = (v, kind, g, cls) => v ? `<td class="od-rf ${cls || ""}" data-rf="${kind}|${g.key}|${g.xs.map(x => x.t || 0).join(",")}" data-rfl="${esc(g.label)}" data-rfv="${v}" title="押すと中身">${nf(v)}</td>` : `<td style="color:#cbd5e1">0</td>`;
-    let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>未ピック</th><th>NonPick</th><th>Scan待ち</th><th>Scan不可</th><th>PS</th><th>完了</th><th style="text-align:left">流れ（完了 ← Scan待ち ← 未ピック）</th></tr></thead><tbody>`;
+    let h = `<div class="od-sec"><h3>CPTごとの流れ（Rodeo・${hm(CF.at)} 取得）</h3><table class="od-t od-flow"><thead><tr><th>CPT</th><th>未ピック</th><th>NonPick</th><th>Scan待ち</th><th>Scan不可</th><th>PS</th><th>完了</th><th style="text-align:left">流れ（完了 ← Scan待ち ← 未ピック）</th></tr></thead><tbody>`;
     groups.forEach(g => {
       const np = Math.max(0, sum(g.xs, "np") - sum(g.xs, "nonpick")), nn = sum(g.xs, "nonpick"), pip = sum(g.xs, "pip"), sc = sum(g.xs, "sc"), ps = sum(g.xs, "ps"), mp = sum(g.xs, "mp");
       const tot = np + nn + pip + sc + ps + mp; if (!tot) return;
@@ -5402,7 +5426,7 @@ window.ODR = (function(){
         cell(np, "np", g, "b") + cell(nn, "nonpick", g, "g") + cell(pip, "pip", g, "b") + cell(sc, "sc", g, "r") + cell(ps, "ps", g, "r") + `<td style="color:#0f766e;font-weight:800">${nf(mp)}</td>` +
         `<td class="bar"><div class="od-fbar">${seg(mp, "#0f766e", "完了")}${seg(pip, "#2563eb", "Scan待ち")}${seg(sc + ps, "#dc2626", "Scan不可・PS")}${seg(np, "#f59e0b", "未ピック")}${seg(nn, "#94a3b8", "NonPick")}</div><small>完了 ${pct}%</small></td></tr>`;
     });
-    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（2分ごと）。未ピック＝PickingNotYetPicked から NonPick（NonPickable）を除いた数、Scan待ち＝PickingPickedInProgress、Scan不可＝Scanned、PS＝ProblemSolving、完了＝ManifestPending。<br>・数字を押すと中身：未ピック＝付与先・未付与のビン、Scan待ち＝フロアごとのトート、Scan不可・PS＝商品（Rodeo の商品リストと同じリンク）。</div></div>`;
+    return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。未ピック＝PickingNotYetPicked から NonPick（NonPickable）を除いた数、Scan待ち＝PickingPickedInProgress、Scan不可＝Scanned、PS＝ProblemSolving、完了＝ManifestPending。<br>・数字を押すと中身：未ピック＝付与先・未付与のビン、Scan待ち＝フロアごとのトート、Scan不可・PS＝商品（Rodeo の商品リストと同じリンク）。</div></div>`;
   }
   // 残り個数のセルを押すと、ピックの付与先（Picking Console 連携・PKL）を開く（2026-11-30）
   //   data-pk="フロア|CPTのキー|Pick Area"　CPTのキー＝時刻(ms)・passed・future
@@ -5482,19 +5506,20 @@ window.ODR = (function(){
     if (!data || !odShow()){ el.innerHTML = ""; if (futEl) futEl.style.display = "none"; return; }
     const L = cpts(); if (!L.length){ el.innerHTML = ""; if (futEl) futEl.style.display = "none"; return; }
     const M = metric();
-    if (futEl){ futEl.style.display = ""; const on = M.key !== "__today"; futEl.querySelector("input").checked = on; futEl.classList.toggle("off", !on); }
+    document.body.classList.toggle("od-focus", !!M.focus);
+    if (futEl){ futEl.style.display = ""; const on = (M.baseKey || M.key) !== "__today"; futEl.querySelector("input").checked = on; futEl.classList.toggle("off", !on); }
     // 1段にまとめる：1フロア表示は「そのフロア／全体」、全フロア表示は「全体」だけ
     const single = viewMode !== "multi", fr = single ? rowsOf(curFloor) : null, al = allRows();
-    el.title = "CPT別のオーダー数（クリックで詳細）";
-    el.onclick = () => open();
+    el.title = "CPTを押すと、そのCPTの数だけで盤面を強調（もう一度押すと解除）。左の「CPT」を押すと詳細";
+    el.onclick = ev => { const cc = ev.target.closest(".cc"); if (cc && cc.dataset.k) setFocus(cc.dataset.k); else open(); };
     // 3行：CPT名／数（1フロア表示は「そのフロア／全体」）／Air の数（Pick Area が _air のもの）
     const c = cols(), isAir = r => /_air/i.test(String(r[c.iPA] || ""));
     const fa = single ? fr.filter(isAir) : null, aa = al.filter(isAir);
     const firstOut = L.findIndex(x => !x.inShift);
-    el.innerHTML = `<div class="ct" style="${single ? `background:hsl(${floorHue(curFloor)},55%,42%)` : ""}">CPT<small>${single ? esc(curFloor) + "／全体" : "全体"}</small></div>` + L.map((x, k) => {
-      const v = single ? cptSum(fr, x.i) : cptSum(al, x.i), a = cptSum(al, x.i);
+    el.innerHTML = `<div class="ct" style="${single ? `background:hsl(${floorHue(curFloor)},55%,42%)` : ""}">CPT<small>${single ? esc(curFloor) + "／全体" : "全体"}</small>${(() => { const F = curFlow(), at = F ? F.at : data.at; if (!at) return ""; const m = Math.floor((Date.now() - at) / 60000); return `<small class="at${m >= 3 ? " old" : ""}" title="${src === "rodeo" ? "全体の数は Rodeo（30秒ごと）、フロアの数は Rodeo の明細（2分ごと）" : "C4"}">${src === "rodeo" ? "Rodeo" : "C4"} ${hm(at)}</small>`; })()}</div>` + L.map((x, k) => {
+      const fv = flowNp(x), a = fv != null ? fv : cptSum(al, x.i), v = single ? cptSum(fr, x.i) : a;
       const av = single ? cptSum(fa, x.i) : cptSum(aa, x.i), aA = cptSum(aa, x.i);
-      return (k === firstOut ? `<div class="sep" title="${esc(shiftCutTxt())} より後">シフト外</div>` : "") + `<div class="cc ${cptCls(x, v)}${M.idx.includes(x.i) ? "" : " excl"}${x.inShift ? "" : " out"}" title="${esc(x.h.replace(/\n/g, " "))}${single ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}（Air ${nf(aA)}）`}">`
+      return (k === firstOut ? `<div class="sep" title="${esc(shiftCutTxt())} より後">シフト外</div>` : "") + `<div class="cc ${cptCls(x, v)}${M.idx.includes(x.i) ? "" : " excl"}${x.inShift ? "" : " out"}${M.focus && M.focus.i === x.i ? " sel" : ""}" data-k="${esc(pkKey(x.i))}" title="${esc(x.h.replace(/\n/g, " "))}${single ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}（Air ${nf(aA)}）`}\n押すと、このCPTの数だけで盤面を強調（もう一度押すと解除）">`
         + `<span class="l">${esc(x.label)}${x.next ? "・" + leftTxt(x) : ""}</span>`
         + `<span class="v"><b>${nf(v)}</b>${single ? `／${nf(a)}` : ""}</span>`
         + `<span class="a"><em>Air</em>${nf(av)}${single ? `／${nf(aA)}` : ""}</span></div>`;
@@ -5558,6 +5583,24 @@ window.ODR = (function(){
   //   rodeoOrder が RODEO_OK_MIN 分より古い（止まっている）ときだけ、C4（orderData）に戻す
   const RODEO_OK_MIN = 8;
   let c4d = null, rdd = null, src = "";
+  let rflow = null;   // {at, flow}（rodeoFlow）
+  const RFLOW_OK_MIN = 3;
+  // いま使う CPTごとの数：rodeoFlow が新しければそれ、なければ rodeoOrder に入っている flow
+  function curFlow(){
+    if (src !== "rodeo" || !data) return null;
+    if (rflow && rflow.at && (Date.now() - rflow.at) / 60000 <= RFLOW_OK_MIN && (!data.at || rflow.at >= data.at - 60000)) return rflow;
+    return data.flow ? {at: data.at, flow: data.flow} : null;
+  }
+  // CPT（cpts() の1つ）に当たる未ピック（NonPick を除く）の数。flow がなければ null
+  function flowNp(x){
+    const F = curFlow(); if (!F) return null;
+    const now = Date.now(), named = cpts().filter(c => c.t && !/passed|future/i.test(c.h)).map(c => c.t), last = named.length ? Math.max(...named) : 0;
+    const mk = t => Math.floor(t / 60000);
+    const hit = /passed/i.test(x.h) ? F.flow.filter(f => !f.t || (f.t < now && !named.some(t => mk(t) === mk(f.t))))
+      : /future/i.test(x.h) ? F.flow.filter(f => f.t && f.t >= now && mk(f.t) > mk(last))
+      : F.flow.filter(f => f.t && x.t && mk(f.t) === mk(x.t));
+    return hit.reduce((s, f) => s + Math.max(0, (Number(f.np) || 0) - (Number(f.nonpick) || 0)), 0);
+  }
   function pickSrc(){
     const fresh = rdd && rdd.at && (Date.now() - rdd.at) / 60000 <= RODEO_OK_MIN;
     const d = fresh ? rdd : (c4d || rdd);
@@ -5575,6 +5618,12 @@ window.ODR = (function(){
       if (c4d && c4d.at && d.at && d.at < c4d.at) return;   // 古いものは使わない
       c4d = d;
       if (pickSrc()) paintAll();
+    });
+    // CPTごとの数だけ（Rodeo・30秒ごと）：CPTの帯の「全体」と、流れの表に使う
+    raw().onValue(raw().rRef("rodeoFlow"), snap => {
+      const v = snap.val(); if (!v || !v.flow) return;
+      rflow = {at: v.at || 0, flow: Array.isArray(v.flow) ? v.flow : Object.values(v.flow)};
+      if (src === "rodeo") paintAll();
     });
     raw().onValue(raw().rRef("rodeoOrder"), snap => {
       const d = normalize(snap.val()); if (!d) return;
@@ -5646,7 +5695,7 @@ window.ODR = (function(){
       ${err ? `<span class="st ng">${esc(err)}</span>` : ""}
       ${data.sender && data.sender.name ? `<span>送信端末：<b>${esc(data.sender.name)}</b></span>` : ""}
       <span class="sp"></span>
-      <label class="od-fut"><input type="checkbox" ${S.m.key !== "__today" ? "checked" : ""} onchange="ODR.setCol(this.checked ? '__sum' : '__today')">シフト外も含む</label>
+      <label class="od-fut"><input type="checkbox" ${(S.m.baseKey || S.m.key) !== "__today" ? "checked" : ""} onchange="ODR.setCol(this.checked ? '__sum' : '__today')">シフト外も含む</label>
       <label>数える列 <select onchange="ODR.setCol(this.value)">${opt}</select></label>
       <span>配置は <b>${esc(curShift)}</b> で計算</span>
     </div>`;
@@ -5733,14 +5782,14 @@ window.ODR = (function(){
     try {
       headerBtn();
       document.querySelectorAll(".od-badge,.od-chip-row,.od-chip,.od-z,.od-ft").forEach(e => e.remove());
-      document.querySelectorAll("#scroll .x-pz.od-unz,#scroll .x-pz.od-xhide").forEach(z => z.classList.remove("od-unz", "od-xhide"));
+      document.querySelectorAll("#scroll .x-pz.od-unz,#scroll .x-pz.od-xhide,#scroll .x-pz.od-hit").forEach(z => z.classList.remove("od-unz", "od-xhide", "od-hit"));
       paintCptBar();
       if (!data || !odShow()) return;   // 翌日表示のときは盤面に出さない（夜勤＝翌日分の配置で動くので、夜勤のときは出す）
       const S = stats(), st = isStale(), byF = {};
       S.fs.forEach(x => byF[x.f] = x);
       document.querySelectorAll("#ftabs .ftab").forEach(t => {
         const x = byF[t.textContent.trim()]; if (!x) return;
-        const s = document.createElement("span"); s.className = "od-badge"; s.textContent = nf(x.total); s.title = `オーダー ${nf(x.total)}`; t.appendChild(s);
+        const s = document.createElement("span"); s.className = "od-badge" + (S.m.focus && !x.total ? " z0" : ""); s.textContent = nf(x.total); s.title = `オーダー ${nf(x.total)}`; t.appendChild(s);
       });
       const chip = (x, short) => {
         const e = document.createElement("span");
@@ -5785,6 +5834,7 @@ window.ODR = (function(){
         const zl = z.querySelector(".zl"); if (!zl) return;
         const un = !hc;
         if (un) z.classList.add("od-unz");
+        z.classList.add("od-hit");
         const e = document.createElement("em"); e.className = "od-z" + (un ? " un" : ""); e.textContent = nf(v); const zr = x.rows.filter(r => zoneOf(r, S.c) === zn);
         e.title = `ロケ ${zn} のオーダー ${nf(v)}` + (un ? "（未配置）" : "") + "\n" + cpts().map(c => `${c.label}：${nf(cptSum(zr, c.i))}`).join("\n"); zl.insertAdjacentElement("afterend", e);
       });
@@ -6206,7 +6256,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
   function drill(f, key, area, label, v){
     drillCss(); rebuild(); loadRadio();
     let el = document.getElementById("pklDrill");
-    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); unHide = false; }
     const a = String(area || "").trim().toLowerCase(), now = Date.now();
     const age = liveAge(), stale = age == null || age >= STALE_MIN;
     const title = `${f || "全フロア"}${a ? "・" + area : ""}　${label || ""}　残り ${nf(v)}`;
@@ -6244,7 +6294,8 @@ header.hc4 .btn.pkbtn .ol{display:none}
     h += `<div class="note">・付与＝Picking Console の In Scanner（スキャナーに入っているピック）。コンテナは、その人が最後にピックしたトート（これから入る予定のトート）です。トートが満杯になると替わります。<br>・残りは ${srcName()} の数、付与・未付与は Picking Console の数です。取得の時刻が違うため、少しずれることがあります。</div></div>`;
     el.innerHTML = h;
     const tile = el.querySelector("[data-un]"), box = el.querySelector("#pkUn");
-    if (tile && box) tile.onclick = () => { box.hidden = !box.hidden; tile.classList.toggle("open", !box.hidden); if (!box.hidden) box.scrollIntoView({block:"nearest", behavior:"smooth"}); };
+    if (tile && box) tile.classList.toggle("open", !box.hidden);
+    if (tile && box) tile.onclick = () => { box.hidden = !box.hidden; unHide = box.hidden; tile.classList.toggle("open", !box.hidden); if (!box.hidden) box.scrollIntoView({block:"nearest", behavior:"smooth"}); };
   }
   // 未付与の内訳：C4 の残りを Pick Area ごとに出し、スキャナー内（付与済み）を引いた数と、そのエリア・フロアで今ピックしている人を並べる
   function c4Col(key){
@@ -6272,6 +6323,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     return Object.values(m).map(o => { const as = Math.min(o.n, inSc[o.bin + "|" + minKey(o.t)] || 0); return Object.assign(o, {as, un:o.n - as}); })
       .filter(o => o.un > 0).sort((x, y) => (x.cls === 2) - (y.cls === 2) || String(x.bin).localeCompare(String(y.bin)));
   }
+  let unHide = false;   // 未付与の内訳：最初から開いておく（閉じたらこの画面を開き直すまで閉じたまま）
   function unBlock(f, key, a, sc, pk){
     const P = c4(), i = c4Col(key);
     if (!P || !P.data || i < 0) return `<div id="pkUn" hidden class="note">C4 のデータが読めないため、内訳を出せません。</div>`;
@@ -6291,7 +6343,7 @@ header.hc4 .btn.pkbtn .ol{display:none}
     rows.sort((x, y) => y.un - x.un || y.n - x.n);
     const B = binsFor(f, key, a);
     const names = L => L.map(([u, p]) => `${esc(jpName(u, p))}<span class="c" style="color:#64748b">（${esc(p.c || "-")}）</span>`).join("、");
-    let h = `<div id="pkUn" hidden><h4>未付与の内訳（Pick Area ごと）</h4>`;
+    let h = `<div id="pkUn"${unHide ? " hidden" : ""}><h4>未付与の内訳（Pick Area ごと）</h4>`;
     if (!rows.length) return h + `<div class="note">内訳がありません。</div></div>`;
     h += `<table><thead><tr>${f ? "" : "<th>フロア</th>"}<th>Pick Area</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>このエリアで今ピックしている人</th><th>近く（同じゾーン）でピック中</th>${B && !a ? "<th>未付与のビン</th>" : ""}</tr></thead><tbody>` +
       rows.map(r => `<tr>${f ? "" : `<td>${r.f}</td>`}<td class="c" style="font-weight:700">${esc(r.ar)}</td><td class="q">${nf(r.n)}</td><td class="q" style="color:#0f766e">${nf(r.as)}</td><td class="q" style="color:${r.un ? "#dc2626" : "#94a3b8"}">${nf(r.un)}</td>` +
