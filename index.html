@@ -6444,7 +6444,6 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     h += `<div class="tiles"><div class="t"><div class="l">残り（${srcName()}）</div><div class="v">${nf(v)}</div></div>
       <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(asq)}</div></div>
       <div class="t un${v - asq > 0 ? " ng" : ""}" data-un title="押すと未付与の商品（Rodeo の商品リスト）へ"><div class="l">未付与 <small>▼ 詳細</small></div><div class="v">${nf(Math.max(0, v - asq))}</div></div></div>`;
-    h += unBlock(f, key, a, sc, pk);
     // その人のスキャナーに今入っているピック（全CPT・全エリア）＝これから Pick する指示の数（Picking Console のスキャナー内）
     const allSc = (live && live.sc) || [];
     const todo = u => { const R0 = allSc.filter(r => r.u === u); if (!R0.length) return `<td class="q" style="color:#94a3b8">0</td>`;
@@ -6472,6 +6471,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}で今ピックしている人（この残りの付与はなし）</h4>`;
       h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　CPT・エリア別</small></th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
     }
+    // 付与されている人を上に、未付与の内訳はその下
+    h += unBlock(f, key, a, sc, pk);
     h += `</div>`;
     el.innerHTML = h;
     const tile = el.querySelector("[data-un]"), box = el.querySelector("#pkUn");
