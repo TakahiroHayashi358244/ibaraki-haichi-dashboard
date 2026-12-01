@@ -6715,7 +6715,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const now = Date.now(), ts = [...new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0).concat(cptList().filter(x => x.t >= now).map(x => x.t)))];
     const past = ts.filter(t => !t || t < now), up = ts.filter(t => t && t >= now).sort((a, b) => a - b), G = [];
     if (past.length) G.push({key: "passed", label: "Passed", ts: past, past: true});
-    up.slice(0, 7).forEach((t, i) => G.push({key: String(t), label: `${["1st","2nd","3rd"][i] || (i + 1) + "th"} ${hm(t)}`, ts: [t]}));
+    // ボタンは時刻だけ（1st などは付けない）。日付が変わる分は「翌」を小さく
+    const today = new Date().toDateString();
+    up.slice(0, 7).forEach(t => G.push({key: String(t), label: hm(t), pre: new Date(t).toDateString() !== today ? "翌" : "", full: new Date(t).toLocaleString("ja-JP"), ts: [t]}));
     if (up.length > 7) G.push({key: "future", label: "Future", ts: up.slice(7)});
     return G;
   }
@@ -6768,7 +6770,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
       return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span>${pkLine(f)}</div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}" data-ord="${o.ord}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
-    const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}">${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>` +
+    const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}"${g.full ? ` title="${esc(g.full)}"` : ""}>${g.pre ? `<small>${g.pre}</small>` : ""}${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>` +
       `<span class="tg-sum">合計 <b>${nf(tot)}</b>注文・トート <b>${nf(totT)}</b></span>`;
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
@@ -7109,9 +7111,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-found .fx{margin-left:auto !important;background:none !important;border:none;font-size:18px !important;color:#92400e !important;cursor:pointer}
 #pklDrill .tg-c.hit{outline:4px solid #f59e0b;outline-offset:1px;background:#fffbeb;animation:tgHit 1s ease 2}
 @keyframes tgHit{50%{outline-color:#fde68a}}
-#pklDrill .tg-chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center;flex:1 1 260px;min-width:0;padding:2px 0}
+#pklDrill .tg-chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center;flex:0 1 auto;min-width:0;padding:2px 0}
 #pklDrill .tg-chips::-webkit-scrollbar{display:none}
-#pklDrill .tg-chip{flex:none;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
+#pklDrill .tg-chip small{font-size:10px;margin-right:2px;opacity:.75}
+#pklDrill .tg-chip{flex:none;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 9px;font-size:12.5px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
 #pklDrill .tg-chip:hover{border-color:#2563eb}
 #pklDrill .tg-chip.past{color:#dc2626}
 #pklDrill .tg-chip.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
