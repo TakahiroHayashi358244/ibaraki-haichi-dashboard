@@ -6259,13 +6259,17 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .c .zn{font-size:15px;font-weight:900;color:#334155}
 #pklModal .c .v{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
 #pklModal .c.zero .v{color:#cbd5e1}
-#pklModal .c .gb{height:6px;border-radius:3px;background:#fecaca;overflow:hidden}
-#pklModal .c .gb i{display:block;height:100%;background:#0e7490}
+#pklModal .c .gb{height:7px;border-radius:4px;background:#fecaca;overflow:hidden}
+#pklModal .c .gb.z{background:#cbd5e1}
+#pklModal .c .gb i{display:block;height:100%;background:#93c5fd}
 #pklModal .c .gl{display:flex;justify-content:space-between;gap:4px;font-size:10.5px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden}
 #pklModal .c .gl em{font-style:normal;color:#dc2626}
 #pklModal .c .no{font-size:11.5px;font-weight:800;color:#dc2626}
 #pklModal .pp{display:flex;flex-direction:column;gap:3px}
 #pklModal .p{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:800;background:var(--pc);color:#fff;white-space:nowrap}
+#pklModal .p.pg{position:relative;padding-bottom:6px}
+#pklModal .p.pg::after{content:"";position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;background:linear-gradient(90deg,#fff var(--pr),rgba(255,255,255,.3) var(--pr))}
+#pklModal .p.pg.away::after{background:linear-gradient(90deg,var(--pc) var(--pr),#e2e8f0 var(--pr))}
 #pklModal .p .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #pklModal .p b{font-variant-numeric:tabular-nums;font-size:12.5px;flex:none}
 #pklModal .p b .al{margin-left:4px;font-size:10.5px;font-weight:800;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px}
@@ -6345,19 +6349,23 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       h += `<div class="gr"><div class="fl" style="background:${FCOL[f] || "#0f766e"}"><div class="n">${f}</div><div class="s">オーダー <b>${nf(X.od)}</b><br>付与 <b>${nf(X.as)}</b>・未付与 <b>${nf(X.un)}</b><br>${X.n}人</div></div>`;
       B.cols.forEach(z => {
         const C = X.cells[z];
-        if (!C || (!C.od && !C.ps.length)) { h += `<div class="c zero"><div class="t"><span class="zn">${esc(z)}</span><span class="v">0</span></div></div>`; return; }
+        if (!C || (!C.od && !C.ps.length)) { h += `<div class="c zero"><div class="t"><span class="zn">${esc(z)}</span><span class="v">0</span></div><div class="gb z"></div></div>`; return; }
         const has = C.ps.length > 0, lvl = C.od >= 12 ? "o3" : C.od >= 6 ? "o2" : C.od ? "o1" : "";
         const area = "p" + f.replace("F", "") + "-" + z.toLowerCase();
         h += `<div class="c ${has ? "has" : lvl}" data-cell="${esc([f, key, area, klabel, C.od].join("|"))}" title="${esc(f + "・" + z)}　押すと付与先・未付与の詳細">` +
           `<div class="t"><span class="zn">${esc(z)}</span><span class="v">${nf(C.od)}</span></div>` +
-          (C.od ? `<div class="gb"><i style="width:${Math.min(100, C.as / C.od * 100).toFixed(1)}%"></i></div><div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.un ? "未付与 " + nf(C.un) : ""}</em></div>` : "") +
+          // バーは全部のマスに出す：薄い赤＝未付与、薄い青＝付与済み（残りが0のマスは灰色の空のバー）
+          `<div class="gb${C.od ? "" : " z"}">${C.od ? `<i style="width:${Math.min(100, C.as / C.od * 100).toFixed(1)}%"></i>` : ""}</div>` +
+          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.un ? "未付与 " + nf(C.un) : ""}</em></div>` : "") +
           `<div class="pp">${has ? C.ps.map(p => {
               const tg = "";
               const cls = !p.a ? "stop" : p.here ? "" : "away";
               const tip = `${p.name}（${p.u}）\n付与 ${p.q}${p.here ? "・今このロケ" : p.f ? `・今 ${p.f}-${p.z}` : ""}${p.c ? "\nコンテナ " + p.c : ""}${p.l ? "　" + p.l : ""}${!p.a ? `\n停止 ${p.t ? Math.floor((Date.now() - p.t) / 60000) : "-"}分` : ""}`;
               // 選んでいる CPT の付与＋（CPT で絞っているとき）全CPTの指示の数
               const all = B.cpt ? allQ(p.u) : null, ex = all != null && all !== p.q ? `<small class="al" title="全CPTの Pick 指示">全${nf(all)}</small>` : "";
-              return `<span class="p ${cls}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}"><span class="nm">${esc(p.name)}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
+              // その人の Pick の進み（詳細画面と同じ Pick済み／指示）を名前の下に細いバーで
+              const G = live && live.pg && live.pg[p.u], pr = G && G.t ? Math.min(1, G.d / G.t) : null;
+              return `<span class="p ${cls}${pr != null ? " pg" : ""}" style="--pc:${pcol(p.u)}${pr != null ? `;--pr:${(pr * 100).toFixed(0)}%` : ""}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}${G && G.t ? `\nPick ${G.d}/${G.t}` : ""}"><span class="nm">${esc(p.name)}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
             }).join("") : (C.od ? `<span class="no">誰もいない</span>` : "")}</div></div>`;
       });
       h += `</div>`;
@@ -6367,7 +6375,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       (B.cpt ? `<span><i class="p" style="--pc:#2563eb">名前 0<small style="margin-left:4px;font-size:10px;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px">全12</small></i>全CPTの Pick 指示（選んだCPT以外も含む）</span>` : "") +
       `<span><i class="p away" style="--pc:#2563eb">名前 2</i>付与あり・今は別ロケ</span>` +
       `<span><i class="p stop" style="--pc:#2563eb">名前 1</i>停止中</span>` +
-      `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>棒＝付与済み（青緑）／未付与（赤）</span></div></div>`;
+      `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>バー＝<b style="color:#3b82f6">付与済み（薄い青）</b>／<b style="color:#f87171">未付与（薄い赤）</b>／灰色＝残りなし</span></div></div>`;
     h += `</div>`;   // .fitw（ここまでを画面に収める）
     const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
     h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
