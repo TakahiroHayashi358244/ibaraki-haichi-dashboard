@@ -6084,8 +6084,21 @@ window.PKL = (function(){
     }
     return m;
   }
-  let nameMap = {}, personCache = new Map();
-  function rebuild(){ nameMap = aliasNames(); personCache = new Map(); }
+  // ログイン名 → 会社名（機器管理の出勤者・個人別UPHの名簿・配置の所属から）
+  function aliasCompanies(){
+    const m = {}, add = (a, c) => { a = String(a || "").trim().toLowerCase(); c = String(c || "").trim(); if (a && c && !m[a]) m[a] = c; };
+    if (radio){
+      const al = radio.aliases || {}, emp = radio.emp || {};
+      (radio.list || []).forEach(x => { const b = String(x.key || "").trim().toUpperCase(); if (al[b]) add(al[b], x.company || x.companyName || x.co || (emp[b] || {}).company); });
+      Object.keys(al).forEach(b => { if (emp[b]) add(al[b], emp[b].company || emp[b].companyName); });
+    }
+    const up = typeof uphPeople !== "undefined" ? uphPeople : [];
+    (up || []).forEach(p => add(p.alias, p.company));
+    return m;
+  }
+  let nameMap = {}, coMap = {}, personCache = new Map();
+  function rebuild(){ nameMap = aliasNames(); coMap = aliasCompanies(); personCache = new Map(); }
+  const coOf = u => { const c = coMap[String(u || "").toLowerCase()]; if (c) return c; const p = personOf(u); return p ? String(p.role || p.company || "").trim() : ""; };
   // ログイン名 → 配置の人（見つからない・2人以上当たるときは null）
   function personOf(u){
     if (personCache.has(u)) return personCache.get(u);
@@ -6793,18 +6806,42 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const tf = (id.match(/tsX(\d)F/i) || [])[1] ? id.match(/tsX(\d)F/i)[1] + "F" : "";
     const nm = u => esc(jpName(u, {n: u}) || u || "?");
     const fl = u => { const p = personOf(u), f = p ? floorOf(p) : ""; return f ? String(f).replace(/^(\d)$/, "$1F") : tf; };
-    const line = (st, cls, f, n, t) => `<div><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　<b>${n}</b>　${esc(t)}</div>`;
+    // 名前の横に会社名。Pick の名前を押すと、その人がこのトートに入れた商品の BIN（エリア）を出す
+    const line = (st, cls, f, u, t) => { const co = coOf(u);
+      return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　${cls === "s-i" ? `<a class="pu" data-pu="${esc(u)}" title="押すと Pick した BIN を表示">${nm(u)}</a>` : `<b>${nm(u)}</b>`}${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}</div>`; };
+    const bind = () => x.querySelectorAll("[data-pu]").forEach(a => a.onclick = ev => { ev.stopPropagation(); pickBins(id, a.dataset.pu, a.closest(".tl")); });
     const fc = fcrCache[fKey(id)]; let lines = "";
     if (fc && fc.rows){
       const C = toteCycle(id, fc.rows), pk = byPerson(C.packs), pi = byPerson(C.picks);
       const cur = pk.slice().sort((a, b) => a.b < b.b ? 1 : -1)[0];   // いま Pack している人だけ
-      if (cur) lines += line("Pack中", "s-w", fl(cur.u), nm(cur.u), hmS(cur.b));
-      lines += pi.map(o => line("Pick", "s-i", tf, nm(o.u), hmS(o.b || o.a))).join("");
+      if (cur) lines += line("Pack中", "s-w", fl(cur.u), cur.u, hmS(cur.b));
+      lines += pi.map(o => line("Pick", "s-i", tf, o.u, hmS(o.b || o.a))).join("");
     }
-    if (lines || !r){ x.innerHTML = lines || `<div class="nd">記録なし</div>`; return; }
+    if (lines || !r){ x.innerHTML = lines || `<div class="nd">記録なし</div>`; bind(); return; }
     toteRec(id).then(o => {
-      x.innerHTML = o ? line("Pick", "s-i", o.f || tf, nm(o.u), hm(o.e || o.s)) : `<div class="nd">記録なし</div>`;
+      x.innerHTML = o ? line("Pick", "s-i", o.f || tf, o.u, hm(o.e || o.s)) : `<div class="nd">記録なし</div>`; bind();
     }, () => { x.innerHTML = `<div class="nd">記録なし</div>`; });
+  }
+  // Pick した BIN：FC リサーチの在庫履歴で、このトートの今の中身のうち、その人が入れた行（旧ビン＝ピックした BIN）
+  async function pickBins(id, u, ln){
+    if (!ln) return;
+    const old = ln.nextElementSibling && ln.nextElementSibling.classList.contains("pb") ? ln.nextElementSibling : null;
+    if (old){ old.remove(); return; }
+    const b = document.createElement("div"); b.className = "pb"; b.textContent = "FC リサーチで確認中…"; ln.after(b);
+    try {
+      const H = await fcrOf([id], {maxAge: 60000}), rows = H[fKey(id)] || (fcrCache[fKey(id)] || {}).rows || [];
+      const P = toteCycle(id, rows).picks.filter(r => String(r.u) === String(u)).sort((a, c) => a.d < c.d ? -1 : 1);
+      if (!P.length){
+        const o = await toteRec(id).catch(() => null);
+        b.innerHTML = o && (o.l || o.as || o.pa) ? `<div class="nd">FC リサーチに記録がまだありません。Picking Console：エリア ${esc(String(o.as || o.pa || "").split(",").filter(Boolean).join("・") || "-")}${o.l ? `　最後のロケ <span class="bn">${esc(o.l)}</span>` : ""}</div>` : `<div class="nd">記録がありません</div>`;
+        return;
+      }
+      const area = bn => { const m = String(bn || "").match(/^P-(\d+)-([A-Z])/i); return m ? `${m[1]}F-${m[2].toUpperCase()}` : ""; };
+      const q = P.reduce((s, r) => s + (Number(r.q) || 1), 0);
+      b.innerHTML = `<table><thead><tr><th>時刻</th><th>エリア</th><th>BIN</th><th>FN SKU</th><th>個数</th></tr></thead><tbody>` +
+        P.map(r => `<tr><td>${esc(hmS(r.d))}</td><td>${esc(area(r.ob))}</td><td class="bn">${esc(r.ob || "")}</td><td class="bn">${esc(r.fn || "")}</td><td style="text-align:right">${nf(r.q || 1)}</td></tr>`).join("") +
+        `</tbody></table><div class="nd" style="margin-top:2px">計 ${nf(q)}個・${P.length}行</div>`;
+    } catch (e){ b.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
   }
   // ---- マスタPCの Rodeo 画面に頼む（押したときだけ）。rodeoReq/<PC> に書き、rodeoRes/<PC> の返事を待つ ----
   let askChain = Promise.resolve();
@@ -6924,6 +6961,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-x{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;font-size:12.5px;line-height:1.6;margin:-2px 0 2px}
 #pklDrill .tg-x small{margin-left:6px;color:#64748b}#pklDrill .tg-x em{margin-left:8px;font-style:normal;background:#dcfce7;color:#166534;border-radius:4px;padding:0 6px;font-weight:800;font-size:11px}
 #pklDrill .tg-x .nd{color:#64748b}
+#pklDrill .tg-x .co{margin-left:6px;font-size:11px;font-weight:700;color:#64748b;background:#f1f5f9;border-radius:4px;padding:0 5px}
+#pklDrill .tg-x a.pu{font-weight:800;color:#1d4ed8;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+#pklDrill .tg-x .pb{margin:2px 0 4px 18px;background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:4px 8px}
+#pklDrill .tg-x .pb table{border-collapse:collapse;width:100%;font-size:12px}
+#pklDrill .tg-x .pb th{font-size:10.5px;color:#64748b;text-align:left;font-weight:700;padding:1px 6px 1px 0;border-bottom:1px solid #e5e7eb}
+#pklDrill .tg-x .pb td{padding:1px 6px 1px 0;white-space:nowrap}
 #pklDrill.wide .dk{width:96vw;max-width:1700px;box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
 #pklDrill .tg-sum .t{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px}
