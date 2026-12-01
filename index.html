@@ -6428,10 +6428,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .pi-q em{font-style:normal;font-family:ui-monospace,Menlo,monospace;background:#f1f5f9;border-radius:4px;padding:0 5px;font-size:11.5px}
 #pklDrill .pi-q em.me{background:#fef3c7;color:#92400e;font-weight:800}
 #pklDrill .pi-q.me b{color:#b45309;font-size:13px}
-#pklDrill .pi-qc{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:4px;margin-top:4px;max-width:900px}
+#pklDrill .pi-qc{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:4px;margin-top:4px;width:560px;max-width:560px;overflow:hidden}
+#pklDrill .pi-qc.all{flex-wrap:wrap;overflow:visible}
+#pklDrill .pi-qc .more{flex:none;border:1px dashed #94a3b8;background:#f8fafc;border-radius:99px;padding:1px 9px;font:inherit;font-size:12px;font-weight:800;color:#475569;cursor:pointer}
 #pklDrill .pi-qc .sep{align-self:stretch;width:1px;background:#cbd5e1;margin:2px 3px}
-#pklDrill .pi-qc .sep.day{width:3px;background:#0f172a;border-radius:2px;margin:0 6px 0 4px;position:relative}
-#pklDrill .pi-qc .sep.day i{position:absolute;left:5px;top:-9px;font-style:normal;font-size:9.5px;font-weight:800;color:#0f172a;white-space:nowrap}
+#pklDrill .pi-qc .sep.day{flex:none;align-self:center;width:auto;background:#0f172a;color:#fff;border-radius:5px;margin:0 2px 0 4px;padding:1px 5px;font-size:10.5px;font-weight:800;border-left:3px solid #0f172a}
 #pklDrill .pi-qc .qc{flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:99px;padding:1px 8px;font:inherit;font-size:12px;font-weight:800;color:#334155;cursor:pointer}
 #pklDrill .pi-qc .qc.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
 #pklDrill .pi-qc .qc.ov{color:#dc2626}#pklDrill .pi-qc .qc.on.ov{color:#7f1d1d}
@@ -6528,9 +6529,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       return `<div class="pi-q"><span>次</span>${Q.slice(0, 3).map((x, k) => `<em${mine.some(m => m.i === k + 1) ? ' class="me"' : ""}>${esc(short(x[0]))}</em>`).join("›")}</div>` +
         `<div class="pi-qc" id="${qid}">${Ts.map((tk, k) => { const prev = k ? Ts[k - 1] : null, dayChg = prev && tk && prev && new Date(prev * 60000).toDateString() !== new Date(tk * 60000).toDateString();
           // 日付が変わるところは濃い線（翌日の境）、近い3つとその後ろの間は薄い線
-          const sep = dayChg ? `<span class="sep day" title="${esc(new Date(tk * 60000).toLocaleDateString("ja-JP"))}"><i>${new Date(tk * 60000).getMonth() + 1}/${new Date(tk * 60000).getDate()}</i></span>` : k === T3.length && T3.length ? `<span class="sep"></span>` : ""; const ms = tk * 60000, ov = !tk || ms < nowM;
+          const sep = dayChg ? `<span class="sep day" title="${esc(new Date(tk * 60000).toLocaleDateString("ja-JP"))}">${new Date(tk * 60000).getMonth() + 1}/${new Date(tk * 60000).getDate()}</span>` : k === T3.length && T3.length ? `<span class="sep"></span>` : ""; const ms = tk * 60000, ov = !tk || ms < nowM;
           const n = Q.filter(x => minKey(x[1]) === tk).reduce((s, x) => s + (Number(x[2]) || 0), 0);
-          return sep + `<button type="button" class="qc${k === 0 ? " on" : ""}${ov ? " ov" : ""}${n ? "" : " dn"}" data-qc="${tk}">${tk ? hm(ms) : "超過"}<small>${n ? n : "完了"}</small></button>`; }).join("")}</div>` +
+          return sep + `<button type="button" data-n="${n}" class="qc${k === 0 ? " on" : ""}${ov ? " ov" : ""}${n ? "" : " dn"}" data-qc="${tk}">${tk ? hm(ms) : "超過"}<small>${n ? n : "完了"}</small></button>`; }).join("")}</div>` +
         Ts.map(panel).join("");
     };
     const row = (u, q, areas) => {
@@ -6556,6 +6557,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     h += unBlock(f, key, a, sc, pk);
     h += `</div>`;
     el.innerHTML = h;
+    fitQc(el);
     const tile = el.querySelector("[data-un]"), box = el.querySelector("#pkUn");
     if (tile && box) tile.classList.toggle("open", !box.hidden);
     if (tile && box) tile.onclick = () => { box.hidden = false; unHide = false; tile.classList.add("open"); const it = el.querySelector("#pkItems"); (it || box).scrollIntoView({block:"start", behavior:"smooth"}); if (it) loadItems(); };
@@ -6643,6 +6645,23 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     r.set(r.rRef("rodeoReq/" + myPc), {rid, at: Date.now(), bins: itemReq.bins.slice(0, 300), ts: itemReq.ts}).catch(e => { body.innerHTML = `<div class="note" style="color:#dc2626">依頼を書き込めませんでした（${esc(e.message || e)}）</div>`; });
   }
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pklDrill [data-load]")) loadItems(); });
+  // CPT ボタンは横1列。はみ出す分は「以降○件」にまとめる（押すと全部出す）
+  function fitQc(root){
+    root.querySelectorAll(".pi-qc").forEach(row => {
+      if (row.classList.contains("all")) return;
+      const kids = [...row.children], W = row.clientWidth; if (!W) return;
+      let cut = -1;
+      for (let i = 0; i < kids.length; i++){ const k = kids[i]; if (k.offsetLeft - row.offsetLeft + k.offsetWidth > W - 130){ cut = i; break; } }
+      if (cut < 0) return;
+      // 選んでいるボタンは隠さない
+      const hid = kids.slice(cut).filter(k => !k.classList.contains("on"));
+      const n = hid.filter(k => k.dataset.n != null).reduce((s, k) => s + (Number(k.dataset.n) || 0), 0), c = hid.filter(k => k.dataset.n != null).length;
+      hid.forEach(k => { k.hidden = true; k.style.display = "none"; });
+      const m = document.createElement("button"); m.type = "button"; m.className = "more"; m.textContent = `以降 ${c}CPT・${n}件`;
+      m.title = "押すと全部表示"; m.onclick = () => { row.classList.add("all"); hid.forEach(k => { k.hidden = false; k.style.display = ""; }); m.remove(); };
+      row.appendChild(m);
+    });
+  }
   // Pick 順の CPT ボタン：押した CPT の分（何番目・ビン）を出す
   document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("#pklDrill [data-qc]"); if (!b) return;
     const td = b.closest("td"); if (!td) return;
