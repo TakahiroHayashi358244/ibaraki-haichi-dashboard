@@ -6260,7 +6260,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .c .v{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
 #pklModal .c.zero .v{color:#cbd5e1}
 #pklModal .c .gb{height:7px;border-radius:4px;background:#fecaca;overflow:hidden}
-#pklModal .c .gb.z{background:#cbd5e1}
+#pklModal .c .gb.z{visibility:hidden}
+#pklModal .c .gl.sp{visibility:hidden}
 #pklModal .c .gb i{display:block;height:100%;background:#93c5fd}
 #pklModal .c .gl{display:flex;justify-content:space-between;gap:4px;font-size:10.5px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden}
 #pklModal .c .gl em{font-style:normal;color:#dc2626}
@@ -6349,14 +6350,14 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       h += `<div class="gr"><div class="fl" style="background:${FCOL[f] || "#0f766e"}"><div class="n">${f}</div><div class="s">オーダー <b>${nf(X.od)}</b><br>付与 <b>${nf(X.as)}</b>・未付与 <b>${nf(X.un)}</b><br>${X.n}人</div></div>`;
       B.cols.forEach(z => {
         const C = X.cells[z];
-        if (!C || (!C.od && !C.ps.length)) { h += `<div class="c zero"><div class="t"><span class="zn">${esc(z)}</span><span class="v">0</span></div><div class="gb z"></div></div>`; return; }
+        if (!C || (!C.od && !C.ps.length)) { h += `<div class="c zero"><div class="t"><span class="zn">${esc(z)}</span><span class="v">0</span></div></div>`; return; }
         const has = C.ps.length > 0, lvl = C.od >= 12 ? "o3" : C.od >= 6 ? "o2" : C.od ? "o1" : "";
         const area = "p" + f.replace("F", "") + "-" + z.toLowerCase();
         h += `<div class="c ${has ? "has" : lvl}" data-cell="${esc([f, key, area, klabel, C.od].join("|"))}" title="${esc(f + "・" + z)}　押すと付与先・未付与の詳細">` +
           `<div class="t"><span class="zn">${esc(z)}</span><span class="v">${nf(C.od)}</span></div>` +
           // バーは全部のマスに出す：薄い赤＝未付与、薄い青＝付与済み（残りが0のマスは灰色の空のバー）
           `<div class="gb${C.od ? "" : " z"}">${C.od ? `<i style="width:${Math.min(100, C.as / C.od * 100).toFixed(1)}%"></i>` : ""}</div>` +
-          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.un ? "未付与 " + nf(C.un) : ""}</em></div>` : "") +
+          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.un ? "未付与 " + nf(C.un) : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
           `<div class="pp">${has ? C.ps.map(p => {
               const tg = "";
               const cls = !p.a ? "stop" : p.here ? "" : "away";
@@ -6375,7 +6376,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       (B.cpt ? `<span><i class="p" style="--pc:#2563eb">名前 0<small style="margin-left:4px;font-size:10px;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px">全12</small></i>全CPTの Pick 指示（選んだCPT以外も含む）</span>` : "") +
       `<span><i class="p away" style="--pc:#2563eb">名前 2</i>付与あり・今は別ロケ</span>` +
       `<span><i class="p stop" style="--pc:#2563eb">名前 1</i>停止中</span>` +
-      `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>バー＝<b style="color:#3b82f6">付与済み（薄い青）</b>／<b style="color:#f87171">未付与（薄い赤）</b>／灰色＝残りなし</span></div></div>`;
+      `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>バー＝<b style="color:#3b82f6">付与済み（薄い青）</b>／<b style="color:#f87171">未付与（薄い赤）</b>（オーダーのないロケは出さない）</span></div></div>`;
     h += `</div>`;   // .fitw（ここまでを画面に収める）
     const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
     h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
@@ -6934,7 +6935,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const draw = (note) => {
       const L = [...hits.values()].sort((a, b) => (toteSet.has(b.id) - toteSet.has(a.id)) || (a.at < b.at ? 1 : -1));
       pn.innerHTML = `<b>「${esc(q)}」</b>${alias.length ? `<span class="nd">→ ${esc(alias.join("・"))}</span>` : ""}` + (L.length ? L.map(o => `<a class="fh${toteSet.has(o.id) ? "" : " out"}" data-ft="${esc(o.id)}" title="${esc(o.src)}${o.u ? "　Pick " + esc(jpName(o.u, {n: o.u})) : ""}"><em>${esc(fl(o.id))}</em>${esc(o.id)}<small>${esc(hmS(o.at))}${o.packed ? "・一部Pack済み" : ""}${toteSet.has(o.id) ? "" : listed.has(o.id) ? "・ほかのCPT" : "・一覧にない"}</small></a>`).join("")
-        : `<span class="nd">${note ? "" : "見つかりません"}</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : "") + `<button type="button" class="fx" title="閉じる">×</button>`;
+        : `<span class="nd">${note ? "" : "見つかりません（今の中身にこの商品が入っているトートはありません）"}</span>`) + (note ? `<span class="nd${/確認中/.test(note) ? " fwait" : ""}">${esc(note)}</span>` : (L.length ? `<span class="nd fdone">確認済み ${hm(Date.now())}</span>` : "")) + `<button type="button" class="fx" title="閉じる">×</button>`;
       pn.querySelector(".fx").onclick = () => { lastFind = ""; pn.remove(); const i = box.querySelector("#tgFind"); if (i) i.value = ""; box.querySelectorAll(".tg-c.hit").forEach(c => c.classList.remove("hit")); };
       pn.querySelectorAll("[data-ft]").forEach(a => a.onclick = () => { const c = box.querySelector(`[data-tote="${CSS.escape(a.dataset.ft)}"]`);
         if (c){ c.scrollIntoView({block: "center", behavior: "smooth"}); c.classList.remove("hit"); void c.offsetWidth; c.classList.add("hit"); }
@@ -6945,7 +6946,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     draw("FC リサーチで確認中…");
     // 2) FC リサーチ（その商品の在庫履歴）
     try {
-      const v = await ask({kind: "fcr", ids: [q]}, 40000);
+      const t0 = Date.now(), tick = setInterval(() => { if (lastFind !== q) return clearInterval(tick); const n = pn.querySelector(".fwait"); if (n) n.textContent = `FC リサーチで確認中…（${Math.round((Date.now() - t0) / 1000)}秒）`; }, 1000);
+      let v; try { v = await ask({kind: "fcr", ids: [q]}, 40000, "f"); } finally { clearInterval(tick); }
       if (lastFind !== q) return;
       const R0 = Object.values(v.fcr || {})[0], rows = R0 ? (Array.isArray(R0) ? R0 : Object.values(R0)) : [];
       const rz = v.res && Object.values(v.res)[0]; if (rz){ alias = (Array.isArray(rz) ? rz : Object.values(rz)).map(String); janMap[q] = alias; local(); }
@@ -7096,17 +7098,20 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     } catch (e){ b.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
   }
   // ---- マスタPCの Rodeo 画面に頼む（押したときだけ）。rodeoReq/<PC> に書き、rodeoRes/<PC> の返事を待つ ----
-  let askChain = Promise.resolve();
-  function ask(payload, ms){
+  // 依頼の口（lane）ごとに順番待ち。逆引きは別の口（rodeoReq/<PC>_f）を使い、Pack の確認の後ろで待たないようにする
+  const askChains = {};
+  function ask(payload, ms, lane){
+    const slot = myPc + (lane ? "_" + lane : "");
     const run = () => new Promise((ok, ng) => {
       const r = R(); if (!r) return ng(new Error("Firebase に接続していません"));
       const rid = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       let off = null;
       const tm = setTimeout(() => { try { off && off(); } catch (e) {} ng(new Error("返事がありません（マスタPCで Rodeo の ExSD 画面・sheetsync-27 以降が開いているか確認してください）")); }, ms || 40000);
-      off = r.onValue(r.rRef("rodeoRes/" + myPc), s => { const v = s.val(); if (!v || v.rid !== rid) return; clearTimeout(tm); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); ok(v); });
-      r.set(r.rRef("rodeoReq/" + myPc), Object.assign({rid, at: Date.now()}, payload)).catch(e => { clearTimeout(tm); ng(e); });
+      off = r.onValue(r.rRef("rodeoRes/" + slot), s => { const v = s.val(); if (!v || v.rid !== rid) return; clearTimeout(tm); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); ok(v); });
+      r.set(r.rRef("rodeoReq/" + slot), Object.assign({rid, at: Date.now()}, payload)).catch(e => { clearTimeout(tm); ng(e); });
     });
-    const p = askChain.then(run, run); askChain = p.catch(() => {}); return p;
+    const ch = askChains[slot] || Promise.resolve();
+    const p = ch.then(run, run); askChains[slot] = p.catch(() => {}); return p;
   }
   // FC リサーチの在庫履歴（10件ずつ）。このPCに保存して、開き直しても前回分をすぐ使う
   //   ・保存は6時間まで（行は直近24時間分だけ残す）
@@ -7205,6 +7210,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-found a.fh em{font-style:normal;font-family:inherit;background:#0f172a;color:#fff;border-radius:5px;padding:0 6px;font-size:13px}
 #pklDrill .tg-found a.fh small{font-family:"Hiragino Sans",sans-serif;font-weight:700;color:#64748b;font-size:11px}
 #pklDrill .tg-found a.fh.out{border-style:dashed;opacity:.8}
+#pklDrill .tg-found .fdone{color:#15803d;font-weight:800}
+#pklDrill .tg-found .fwait{color:#b45309;font-weight:800}
 #pklDrill .tg-found .fx{margin-left:auto !important;background:none !important;border:none;font-size:18px !important;color:#92400e !important;cursor:pointer}
 #pklDrill .tg-c.hit{outline:4px solid #f59e0b;outline-offset:1px;background:#fffbeb;animation:tgHit 1s ease 2}
 @keyframes tgHit{50%{outline-color:#fde68a}}
