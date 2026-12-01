@@ -6055,6 +6055,7 @@ window.PKL = (function(){
       if (k === "rodeoBins") rbins = v; else if (k === "rodeoIssues") rissues = v; else if (k === "rodeoTotes") rtotes = v;
     }));
   }   // rodeoIssues：Scan不可・ProblemSolving の商品   // Rodeo の残りのビン（rodeoBins：{at, items:[[t, bin, area, qty, cls, pp]]}）
+  let elig = null;
   let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = [], ready = false;   // sel：選んでいる CPT（t の文字列。複数可）／["all"]＝全CPT
   const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
   const pad = n => String(n).padStart(2, "0");
@@ -6178,9 +6179,16 @@ window.PKL = (function(){
         pickers.filter(p => p.f === f && p.z === z).forEach(p => { if (!(p.u in q)) q[p.u] = 0; });
         const ps = Object.keys(q).map(u => Object.assign(info(u), {q: q[u], here: (PK[u] || {}).f === f && (PK[u] || {}).z === z}))
           .sort((x, y) => (y.here - x.here) || (y.a - x.a) || (y.q - x.q));
+        // 予約：FC Eligibility でこのゾーンの Pick Area が付いていて、Picking Console で今ピック中（Active）の人。今いる・付与のある人は除く
+        const zk = "p" + f.replace("F", "") + "-" + z.toLowerCase();
+        if (elig && elig.by && Date.now() - (elig.at || 0) < 6 * 3600000) Object.entries(elig.by).forEach(([u, A]) => {
+          if (u in q || !PK[u] || !PK[u].a) return;
+          const L = Array.isArray(A) ? A : Object.values(A || {});
+          if (L.some(x => aKey(x) === zk)) ps.push(Object.assign(info(u), {q: 0, here: false, res: true}));
+        });
         cells[z] = {z, od, as, un: Math.max(0, od - as), ps};
       });
-      const V = Object.values(cells), names = new Set(); V.forEach(C => C.ps.forEach(p => names.add(p.u)));
+      const V = Object.values(cells), names = new Set(); V.forEach(C => C.ps.forEach(p => { if (!p.res) names.add(p.u); }));
       F[f] = {cells, od: V.reduce((s, C) => s + C.od, 0), as: V.reduce((s, C) => s + C.as, 0), un: V.reduce((s, C) => s + C.un, 0), n: names.size};
     });
     const all = FLOORS.map(f => F[f]);
@@ -6271,6 +6279,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .p.pg{position:relative;padding-bottom:6px}
 #pklModal .p.pg::after{content:"";position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;background:linear-gradient(90deg,#fff var(--pr),rgba(255,255,255,.3) var(--pr))}
 #pklModal .p.pg.away::after{background:linear-gradient(90deg,var(--pc) var(--pr),#e2e8f0 var(--pr))}
+#pklModal .p.res{background:#fff;color:var(--pc);box-shadow:inset 0 0 0 1.5px var(--pc);border:none;outline:1.5px dashed transparent;opacity:.9;background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(148,163,184,.12) 6px 12px)}
+#pklModal .p.res b{font-size:10px;background:var(--pc);color:#fff;border-radius:4px;padding:0 4px}
 #pklModal .p .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #pklModal .p b{font-variant-numeric:tabular-nums;font-size:12.5px;flex:none}
 #pklModal .p b .al{margin-left:4px;font-size:10.5px;font-weight:800;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px}
@@ -6351,14 +6361,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       B.cols.forEach(z => {
         const C = X.cells[z];
         if (!C || (!C.od && !C.ps.length)) { h += `<div class="c zero"><div class="t"><span class="zn">${esc(z)}</span><span class="v">0</span></div></div>`; return; }
-        const has = C.ps.length > 0, lvl = C.od >= 12 ? "o3" : C.od >= 6 ? "o2" : C.od ? "o1" : "";
+        const has = C.ps.some(p => !p.res), anyP = C.ps.length > 0, lvl = C.od >= 12 ? "o3" : C.od >= 6 ? "o2" : C.od ? "o1" : "";
         const area = "p" + f.replace("F", "") + "-" + z.toLowerCase();
         h += `<div class="c ${has ? "has" : lvl}" data-cell="${esc([f, key, area, klabel, C.od].join("|"))}" title="${esc(f + "・" + z)}　押すと付与先・未付与の詳細">` +
           `<div class="t"><span class="zn">${esc(z)}</span><span class="v">${nf(C.od)}</span></div>` +
           // バーは全部のマスに出す：薄い赤＝未付与、薄い青＝付与済み（残りが0のマスは灰色の空のバー）
           `<div class="gb${C.od ? "" : " z"}">${C.od ? `<i style="width:${Math.min(100, C.as / C.od * 100).toFixed(1)}%"></i>` : ""}</div>` +
           (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.un ? "未付与 " + nf(C.un) : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
-          `<div class="pp">${has ? C.ps.map(p => {
+          `<div class="pp">${anyP ? C.ps.map(p => {
+              if (p.res) return `<span class="p res" style="--pc:${pcol(p.u)}" title="${esc(p.name + "（" + p.u + "）\nFC Eligibility で付与（予約）。今のゾーンが終わるとここに切り替わる" + (p.f ? `\n今 ${p.f}-${p.z}` : ""))}"><span class="nm">${esc(p.name)}</span><b>予約</b></span>`;
               const tg = "";
               const cls = !p.a ? "stop" : p.here ? "" : "away";
               const tip = `${p.name}（${p.u}）\n付与 ${p.q}${p.here ? "・今このロケ" : p.f ? `・今 ${p.f}-${p.z}` : ""}${p.c ? "\nコンテナ " + p.c : ""}${p.l ? "　" + p.l : ""}${!p.a ? `\n停止 ${p.t ? Math.floor((Date.now() - p.t) / 60000) : "-"}分` : ""}`;
@@ -6376,6 +6387,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       (B.cpt ? `<span><i class="p" style="--pc:#2563eb">名前 0<small style="margin-left:4px;font-size:10px;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px">全12</small></i>全CPTの Pick 指示（選んだCPT以外も含む）</span>` : "") +
       `<span><i class="p away" style="--pc:#2563eb">名前 2</i>付与あり・今は別ロケ</span>` +
       `<span><i class="p stop" style="--pc:#2563eb">名前 1</i>停止中</span>` +
+      `<span><i class="p res" style="--pc:#2563eb">名前 <b>予約</b></i>FC Eligibility で付与（今のゾーンの後に来る）</span>` +
       `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>バー＝<b style="color:#3b82f6">付与済み（薄い青）</b>／<b style="color:#f87171">未付与（薄い赤）</b>（オーダーのないロケは出さない）</span></div></div>`;
     h += `</div>`;   // .fitw（ここまでを画面に収める）
     const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
@@ -7400,6 +7412,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (!r || !window.fbReady || typeof DB === "undefined"){ setTimeout(init, 1000); return; }
     ready = true;
     r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); });
+    // FC Eligibility で付与されている Pick Area（予約。今のゾーンが終わると切り替わる）。FC Eligibility 氏名表示 v1.1 が送る
+    r.onValue(r.rRef("pickElig"), s => { elig = s.val(); paint(); });
     r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
     loadRadio(); paint();
     setInterval(() => { loadRadio(); paint(); }, 60000);
