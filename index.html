@@ -6395,6 +6395,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     s.textContent = `
 #pklDrill{position:fixed;inset:0;z-index:9100;background:rgba(15,23,42,.35);display:flex;align-items:flex-start;justify-content:center;padding:60px 18px}
 #pklDrill .dk{background:#fff;border-radius:10px;width:min(980px,100%);max-height:calc(100vh - 120px);overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);color:#1f2937}
+#pklDrill td.pi{white-space:nowrap}
+#pklDrill .pi-n{display:inline-block;min-width:44px;font-size:26px;font-weight:900;color:#1d4ed8;font-variant-numeric:tabular-nums;vertical-align:middle;text-align:right;margin-right:10px}
+#pklDrill .pi-cs{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle;max-width:320px}
+#pklDrill .pi-c{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}
+#pklDrill .pi-c b{font-size:14px}
+#pklDrill .pi-c.ov{background:#fee2e2;border-color:#fecaca;color:#991b1b}
 #pklDrill .dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e5e7eb;position:sticky;top:0;background:#fff}
 #pklDrill .dh h3{margin:0;font-size:17px}
 #pklDrill .dh .sub{font-size:12px;color:#64748b}
@@ -6445,7 +6451,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const tq = R0.reduce((s, r) => s + (r.q || 0), 0), tn = R0.reduce((s, r) => s + (r.n || 0), 0), by = {};
       R0.forEach(r => { const k = (r.t && r.t >= now ? hm(r.t) : "超過") + " " + String(r.a || "").replace(/^p\d+-/i, "").toUpperCase(); by[k] = (by[k] || 0) + (r.q || 0); });
       const bd = Object.entries(by).sort((x, y) => x[0] < y[0] ? -1 : 1).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・");
-      return `<td class="q" title="${esc(bd)}">${nf(tq)}<div style="font-weight:400;font-size:11px;color:#64748b;white-space:nowrap">${tn && tn !== tq ? `${nf(tn)}行・` : ""}${bd}</div></td>`; };
+      const chips = Object.entries(by).sort((x, y) => x[0] < y[0] ? -1 : 1).map(([k, n]) => `<span class="pi-c${/^超過/.test(k) ? " ov" : ""}">${esc(k)} <b>${nf(n)}</b></span>`).join("");
+      return `<td class="pi" title="${esc(bd)}"><span class="pi-n">${nf(tq)}</span><span class="pi-cs">${chips}</span></td>`; };
     const row = (u, q, areas) => {
       const p = pk[u] || {}, per = personOf(u), off = !p.a;
       const at = p.f ? `${p.f}-${p.z}` : "-", loc = String(p.l || "").replace(/^P-\d+-/, "");
@@ -6454,16 +6461,16 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const pl = per ? X_place(floorOf(per), locOf(per)) : `<span class="tag gray">配置に見当たらない</span>`;
       const ar = !a && areas ? Object.entries(areas).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・") : "";
       return `<tr class="${off ? "off" : ""}"><td class="n">${esc(jpName(u, p))}<div style="font-weight:400;font-size:11px;color:#94a3b8">${esc(u)}</div></td>` +
-        (q != null ? `<td class="q">${nf(q)}</td>` : "") + todo(u) +
+        todo(u) + (q != null ? `<td class="q" style="color:#64748b;font-size:14px">${nf(q)}</td>` : "") +
         `<td class="c">${esc(p.c || "-")}</td><td>${esc(at)}<span class="c" style="color:#64748b">　${esc(loc)}</span>${moved ? `<span class="tag">別エリアで作業中</span>` : ""}</td><td>${st}</td><td>${pl}</td>${!a && q != null ? `<td class="c">${ar}</td>` : ""}</tr>`;
     };
     h += `<h4>付与されている人（このピックがスキャナーに入っている人）</h4>`;
     h += asg.length
-      ? `<table><thead><tr><th>名前</th><th style="text-align:right">付与</th><th style="text-align:right" title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
+      ? `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　CPT・エリア別</small></th><th style="text-align:right;color:#64748b">うち この分</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
       : `<div class="note">まだ誰にも付与されていません。</div>`;
     if (here.length){
       h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}で今ピックしている人（この残りの付与はなし）</h4>`;
-      h += `<table><thead><tr><th>名前</th><th style="text-align:right" title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
+      h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　CPT・エリア別</small></th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
     }
     h += `</div>`;
     el.innerHTML = h;
