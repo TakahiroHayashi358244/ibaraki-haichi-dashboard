@@ -6257,6 +6257,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .p{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:800;background:var(--pc);color:#fff;white-space:nowrap}
 #pklModal .p .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #pklModal .p b{font-variant-numeric:tabular-nums;font-size:12.5px;flex:none}
+#pklModal .p b .al{margin-left:4px;font-size:10.5px;font-weight:800;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px}
 #pklModal .p.away{background:#fff;color:var(--pc);box-shadow:inset 0 0 0 2px var(--pc)}
 #pklModal .p.stop{opacity:.45}
 #pklModal .p .tg2{font-size:9.5px;padding:0 4px;border-radius:4px;background:#fde68a;color:#92400e;margin-left:3px}
@@ -6323,6 +6324,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       <div class="k kp"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
       <div class="k${B.un ? " ng" : ""}"><span>未付与</span><b>${nf(B.un)}</b></div>
       <div class="k"><span>ピック中の人</span><b>${B.n}<small>人</small></b></div></div>`;
+    const allQ = u => ((live && live.sc) || []).filter(r => r.u === u).reduce((s, r) => s + (r.q || 0), 0);
     const key = B.cpt ? B.cpt.map(x => String(x.t)).join(",") : "all", klabel = B.cpt ? B.cpt.map(x => x.label).join("・") : "全CPT";
     // マスの高さを全部そろえる：いちばん名前の多いマスに合わせる（最低2人分）
     const maxP = Math.max(2, ...FLOORS.map(f => Math.max(0, ...B.cols.map(z => { const C = B.F[f].cells[z]; return C ? C.ps.length : 0; }))));
@@ -6342,13 +6344,16 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
               const tg = "";
               const cls = !p.a ? "stop" : p.here ? "" : "away";
               const tip = `${p.name}（${p.u}）\n付与 ${p.q}${p.here ? "・今このロケ" : p.f ? `・今 ${p.f}-${p.z}` : ""}${p.c ? "\nコンテナ " + p.c : ""}${p.l ? "　" + p.l : ""}${!p.a ? `\n停止 ${p.t ? Math.floor((Date.now() - p.t) / 60000) : "-"}分` : ""}`;
-              return `<span class="p ${cls}" style="--pc:${pcol(p.u)}" title="${esc(tip)}"><span class="nm">${esc(p.name)}${tg}</span><b>${nf(p.q)}</b></span>`;
+              // 選んでいる CPT の付与＋（CPT で絞っているとき）全CPTの指示の数
+              const all = B.cpt ? allQ(p.u) : null, ex = all != null && all !== p.q ? `<small class="al" title="全CPTの Pick 指示">全${nf(all)}</small>` : "";
+              return `<span class="p ${cls}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}"><span class="nm">${esc(p.name)}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
             }).join("") : (C.od ? `<span class="no">誰もいない</span>` : "")}</div></div>`;
       });
       h += `</div>`;
     });
     h += `<div class="lg"><span><i class="sw" style="background:#fef9c3;border-color:#fef9c3"></i>付与されているロケ</span>` +
       `<span><i class="p" style="--pc:#2563eb">名前 3</i>このロケでピック中（色は人ごと・数字は付与数）</span>` +
+      (B.cpt ? `<span><i class="p" style="--pc:#2563eb">名前 0<small style="margin-left:4px;font-size:10px;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px">全12</small></i>全CPTの Pick 指示（選んだCPT以外も含む）</span>` : "") +
       `<span><i class="p away" style="--pc:#2563eb">名前 2</i>付与あり・今は別ロケ</span>` +
       `<span><i class="p stop" style="--pc:#2563eb">名前 1</i>停止中</span>` +
       `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>棒＝付与済み（青緑）／未付与（赤）</span></div></div>`;
@@ -6460,7 +6465,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       // Pick の進み（Picking Console Sync v1.3 以降）：今の指示のうち何個 Pick したか
       const G = live && live.pg && live.pg[u];
       if (G && G.t){ const d = Math.min(G.d, G.t), pc = Math.round(d / G.t * 100);
-        return `<td class="pi" title="${esc(bd)}"><div class="pi-g"><span class="pi-n">${nf(d)}<small>/${nf(G.t)}</small></span><span class="pi-bar"><i style="width:${pc}%"></i></span><span class="pi-pc">${pc}%</span></div>` +
+        return `<td class="pi" title="${esc(bd)}"><div class="pi-g"><span class="pi-n">${nf(d)}<small>/${nf(G.t)}</small></span><span class="pi-bar"><i style="width:${pc}%"></i></span></div>` +
           `<div class="pi-s">残り <b>${nf(tq)}</b>　${G.s ? hm(G.s) + "〜" : ""}</div><span class="pi-cs">${chips}</span></td>`; }
       return `<td class="pi" title="${esc(bd)}"><span class="pi-n">${nf(tq)}</span><span class="pi-cs">${chips}</span></td>`; };
     const row = (u, q, areas) => {
