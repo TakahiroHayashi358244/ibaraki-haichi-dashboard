@@ -6642,7 +6642,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       return `<em class="cp${red ? " red" : ""}">${lb}</em>`; };
     const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
-    const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">確認中…（到着したトートを FC リサーチで確認しています）</span></div>`;
+    const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">確認中…</span></div>`;
     // 状態は3つだけ：Pick中（InProgress）／Pack待ち（InTransit・AtDestination）／Pack中（到着したトートで、今の中身の Pack が始まっている）
     const stTag = o => o.st === "I" ? `<em class="st s-i">Pick中</em>` : `<em class="st s-d" data-st="${esc(o.id)}">Pack待ち</em>`;
     const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>状態：<em class="st s-i">Pick中</em> <em class="st s-d">Pack待ち</em> <em class="st s-w">Pack中</em>　<b style="color:#1d4ed8">青字</b>のトートは押すと Pick した人を表示</div>`;
@@ -6693,10 +6693,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     });
     if (!now) return;
     const list = Object.values(packers).sort((a, b) => String(a.f).localeCompare(String(b.f)) * -1 || b.at - a.at);
-    now.innerHTML = `<b>今 Pack している人</b><small>（直近${PACK_NOW_MIN}分に到着したトートから Pack した人）</small>` + (list.length ? list.map(P => {
-      const per = personOf(P.u), pl = per ? X_place(floorOf(per), locOf(per)) : "", ok = per && floorOf(per) === P.f && /pack/i.test(String(locOf(per)));
-      return `<span class="pkr${ok ? "" : " ng"}" title="${esc(P.totes.join("・"))}"><b>${esc(P.f)}</b> ${esc(jpName(P.u, {n: ""}) || P.u)}<small>${esc(P.u)}</small> ${hm(P.at)}　配置：${per ? esc(pl) : "見当たらない"}${per && !ok ? " ⚠" : ""}</span>`;
-    }).join("") : `<span class="nd">いません</span>`);
+    now.innerHTML = `<b>今 Pack している人</b>` + (list.length ? list.map(P =>
+      `<span class="pkr" title="${esc(P.totes.join("・"))}"><b>${esc(P.f)}</b> ${esc(jpName(P.u, {n: ""}) || P.u)} ${hm(P.at)}</span>`
+    ).join("") : `<span class="nd">いません</span>`);
   }
   // toteLog の1件（トートごと・5分キャッシュ）
   const toteCache = {};
@@ -6713,31 +6712,22 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (old){ old.remove(); card.classList.remove("on"); return; }
     card.classList.add("on");
     const x = document.createElement("div"); x.className = "tg-x"; x.textContent = "読み込み中…"; card.after(x);
-    const now = live && live.pickers ? Object.entries(live.pickers).find(([u, p]) => p.c === id) : null;
-    const put = o => {
-      const name = o ? jpName(o.u, {n: o.n}) : "";
-      const f = (o && o.f) || ((id.match(/tsX(\d)F/i) || [])[1] ? (id.match(/tsX(\d)F/i)[1] + "F") : "");
-      x.innerHTML = o ? `<div><b>${esc(name)}</b><small>${esc(o.u)}</small>${now ? `<em>今もこのトートを使用中</em>` : ""}</div>` +
-        `<div>いつ：<b>${hm(o.s)}</b>${o.e && minKey(o.e) !== minKey(o.s) ? `〜<b>${hm(o.e)}</b>` : ""}</div>` +
-        `<div>どこで：<b>${esc(f)}</b> ${esc(String(o.as || o.pa || "").split(",").filter(Boolean).join("・"))}${o.l ? `　最後のロケ <b>${esc(o.l)}</b>` : ""}</div>`
-        : `<div class="nd">記録がありません（このトートを使っていた時間に Picking Console 連携 v1.2 が動いていなかった、または1分未満で使い終わった可能性があります）</div>`;
-    };
-    const k = id.replace(/[.#$\[\]\/]/g, "_");
-    // FC リサーチを確認済みのトート（到着したトート）は、今の中身の Pack 中の人・Pick した人も出す
-    const fc = fcrCache[fKey(id)]; let added = false;
+    // 1行ずつ：状態 フロア 氏名 時刻（説明・ログイン名・配置は出さない）
+    const tf = (id.match(/tsX(\d)F/i) || [])[1] ? id.match(/tsX(\d)F/i)[1] + "F" : "";
+    const nm = u => esc(jpName(u, {n: u}) || u || "?");
+    const fl = u => { const p = personOf(u), f = p ? floorOf(p) : ""; return f ? String(f).replace(/^(\d)$/, "$1F") : tf; };
+    const line = (st, cls, f, n, t) => `<div><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　<b>${n}</b>　${esc(t)}</div>`;
+    const fc = fcrCache[fKey(id)]; let lines = "";
     if (fc && fc.rows){
       const C = toteCycle(id, fc.rows), pk = byPerson(C.packs), pi = byPerson(C.picks);
-      if (pk.length || pi.length){
-        const fx = document.createElement("div"); fx.className = "tg-x tg-f";
-        const pl = u => { const p = personOf(u); return p ? `　配置：${esc(X_place(floorOf(p), locOf(p)))}` : ""; };
-        const cur = pk.slice().sort((a, b) => a.b < b.b ? 1 : -1)[0];   // いま Pack している人（最後に Pack した人）だけ
-        fx.innerHTML = (cur ? `<div><em class="st s-w">Pack中</em> <b>${who(cur.u)}</b>　${nf(cur.n)}個済み　最後 <b>${hmS(cur.b)}</b>${pl(cur.u)}</div>` : "") +
-          pi.map(o => `<div><em class="st s-i">Pick</em> <b>${who(o.u)}</b>　${nf(o.n)}個　<b>${hmS(o.a)}</b>${hmS(o.b) !== hmS(o.a) ? `〜<b>${hmS(o.b)}</b>` : ""}</div>`).join("");
-        x.after(fx); added = true;
-      }
+      const cur = pk.slice().sort((a, b) => a.b < b.b ? 1 : -1)[0];   // いま Pack している人だけ
+      if (cur) lines += line("Pack中", "s-w", fl(cur.u), nm(cur.u), hmS(cur.b));
+      lines += pi.map(o => line("Pick", "s-i", tf, nm(o.u), hmS(o.b || o.a))).join("");
     }
-    if (!r){ put(null); return; }
-    toteRec(id).then(o => { put(o); if (!o && added) x.remove(); }, () => put(null));
+    if (lines || !r){ x.innerHTML = lines || `<div class="nd">記録なし</div>`; return; }
+    toteRec(id).then(o => {
+      x.innerHTML = o ? line("Pick", "s-i", o.f || tf, nm(o.u), hm(o.e || o.s)) : `<div class="nd">記録なし</div>`;
+    }, () => { x.innerHTML = `<div class="nd">記録なし</div>`; });
   }
   // ---- マスタPCの Rodeo 画面に頼む（押したときだけ）。rodeoReq/<PC> に書き、rodeoRes/<PC> の返事を待つ ----
   let askChain = Promise.resolve();
