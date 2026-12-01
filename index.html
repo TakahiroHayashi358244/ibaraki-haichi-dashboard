@@ -6428,6 +6428,17 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .pi-q em{font-style:normal;font-family:ui-monospace,Menlo,monospace;background:#f1f5f9;border-radius:4px;padding:0 5px;font-size:11.5px}
 #pklDrill .pi-q em.me{background:#fef3c7;color:#92400e;font-weight:800}
 #pklDrill .pi-q.me b{color:#b45309;font-size:13px}
+#pklDrill .pi-qc{display:flex;gap:4px;margin-top:4px}
+#pklDrill .pi-qc .qc{border:1px solid #cbd5e1;background:#fff;border-radius:99px;padding:1px 10px;font:inherit;font-size:12px;font-weight:800;color:#334155;cursor:pointer}
+#pklDrill .pi-qc .qc.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
+#pklDrill .pi-qc .qc.ov{color:#dc2626}#pklDrill .pi-qc .qc.on.ov{color:#7f1d1d}
+#pklDrill .pi-qc .qc small{font-size:9.5px;margin-left:3px}
+#pklDrill .pi-qp{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;max-width:520px;font-size:12px}
+#pklDrill .pi-qp[hidden]{display:none}
+#pklDrill .pi-qp > b{color:#b45309;margin-right:4px}
+#pklDrill .pi-qp .qb{display:inline-flex;align-items:center;gap:4px;background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;padding:1px 7px 1px 2px;font-family:ui-monospace,Menlo,monospace;font-weight:800;color:#78350f}
+#pklDrill .pi-qp .qb i{font-style:normal;font-family:"Hiragino Sans",sans-serif;background:#b45309;color:#fff;border-radius:4px;padding:0 5px;font-size:11px}
+#pklDrill .pi-qp .qb small{font-size:10px;color:#92400e}
 #pklDrill .pi-s{font-size:11.5px;color:#475569;margin:2px 0 3px}#pklDrill .pi-s b{color:#0f172a}
 #pklDrill .dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e5e7eb;position:sticky;top:0;background:#fff}
 #pklDrill .dh h3{margin:0;font-size:17px}
@@ -6498,8 +6509,17 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const short = b => String(b).replace(/^P-\d+-/i, "");
       const mine = Q.map((x, i) => ({i: i + 1, b: x[0], t: x[1], q: x[2]})).filter(x => keyMatch(x.t, key) && (!f || (String(x.b).match(/^P-(\d+)-/i) || [])[1] + "F" === f) && (!a || aIs(String(x.b).replace(/^P-(\d+)-([A-Z]).*$/i, "p$1-$2"), a)));
       const pos = mine.length ? mine.map(x => x.i).slice(0, 6).join("・") + (mine.length > 6 ? "…" : "") : "";
+      // CPT ボタン（この人の指示にある CPT の早い順に3つ）。押すとその CPT の分が何番目か・どのビンかを出す
+      const Ts = [...new Set(Q.map(x => minKey(x[1])))].sort((x, y) => x - y).slice(0, 3);
+      const nowM = Date.now();
+      const qid = "q" + String(u).replace(/[^a-z0-9]/gi, "");
+      const panel = tk => { const M = Q.map((x, i) => ({i: i + 1, b: x[0], q: x[2], k: minKey(x[1])})).filter(x => x.k === tk);
+        return `<div class="pi-qp" data-qp="${tk}"${tk === Ts[0] ? "" : " hidden"}><b>${M[0].i === 1 ? "次" : `あと ${M[0].i - 1}件の後`}</b>` +
+          M.slice(0, 12).map(x => `<span class="qb"><i>${x.i}</i>${esc(short(x.b))}${x.q > 1 ? `<small>×${x.q}</small>` : ""}</span>`).join("") + (M.length > 12 ? `<span class="nd">ほか${M.length - 12}件</span>` : "") + `</div>`; };
       return `<div class="pi-q"><span>次</span>${Q.slice(0, 3).map((x, k) => `<em${mine.some(m => m.i === k + 1) ? ' class="me"' : ""}>${esc(short(x[0]))}</em>`).join("›")}</div>` +
-        (pos ? `<div class="pi-q me"><span>この分</span><b>${pos}番目</b>${mine[0].i > 1 ? `（あと ${mine[0].i - 1}件の後）` : "（次）"}</div>` : "");
+        `<div class="pi-qc" id="${qid}">${Ts.map((tk, k) => { const ms = tk * 60000, ov = !tk || ms < nowM;
+          return `<button type="button" class="qc${k === 0 ? " on" : ""}${ov ? " ov" : ""}" data-qc="${tk}">${tk ? hm(ms) : "超過"}${ov && tk ? "<small>超過</small>" : ""}</button>`; }).join("")}</div>` +
+        Ts.map(panel).join("");
     };
     const row = (u, q, areas) => {
       const p = pk[u] || {}, per = personOf(u), off = !p.a;
@@ -6611,6 +6631,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     r.set(r.rRef("rodeoReq/" + myPc), {rid, at: Date.now(), bins: itemReq.bins.slice(0, 300), ts: itemReq.ts}).catch(e => { body.innerHTML = `<div class="note" style="color:#dc2626">依頼を書き込めませんでした（${esc(e.message || e)}）</div>`; });
   }
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pklDrill [data-load]")) loadItems(); });
+  // Pick 順の CPT ボタン：押した CPT の分（何番目・ビン）を出す
+  document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("#pklDrill [data-qc]"); if (!b) return;
+    const td = b.closest("td"); if (!td) return;
+    td.querySelectorAll("[data-qc]").forEach(x => x.classList.toggle("on", x === b));
+    td.querySelectorAll("[data-qp]").forEach(x => { x.hidden = x.dataset.qp !== b.dataset.qc; }); });
   let unHide = false;   // 未付与の内訳：最初から開いておく（閉じたらこの画面を開き直すまで閉じたまま）
   function unBlock(f, key, a, sc, pk){
     const P = c4(), I = c4Cols(key);
