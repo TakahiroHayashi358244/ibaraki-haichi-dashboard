@@ -6776,10 +6776,69 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const chk2 = all.filter(o => shown.has(o.id) || (hasSt ? o.st !== "I" : true)).slice(0, 200);
     packStatus(box, chk2);
     // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
+    // ASIN・FN SKU からトートを逆引き（右上の検索窓。スキャンして Enter）
+    { const dh0 = box.querySelector(".dh"); if (dh0 && !dh0.querySelector("#tgFind")) {
+      const w = document.createElement("span"); w.className = "tg-find";
+      w.innerHTML = `<input id="tgFind" type="search" placeholder="ASIN・FN SKU をスキャン" autocomplete="off" spellcheck="false"><button type="button" data-fgo>探す</button>`;
+      dh0.insertBefore(w, dh0.querySelector("[data-x]"));
+      const inp = w.querySelector("input"), go = () => findTote(box, inp.value);
+      inp.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); go(); } };
+      w.querySelector("[data-fgo]").onclick = go;
+      if (lastFind) { inp.value = lastFind; findTote(box, lastFind, true); }
+      setTimeout(() => { try { inp.focus(); } catch (e) {} }, 50); } }
     { const dh0 = box.querySelector(".dh"); if (dh0 && !dh0.querySelector("[data-gopick]")) { const g = document.createElement("button"); g.type = "button"; g.dataset.gopick = "1"; g.className = "tg-go"; g.textContent = "Pick状況 ›"; g.title = "直近CPTのピック状況へ（選んでいる CPT のまま）";
       g.onclick = () => { const num = (tsel || []).filter(k => /^\d+$/.test(k)); sel = tsel && !tsel.includes("all") && num.length ? num : ["all"]; box.remove(); open(); };
       dh0.insertBefore(g, dh0.querySelector("[data-x]")); } }
     const dh = box.querySelector(".dh"); if (dh && !dh.querySelector("[data-rf2]")) { const b = document.createElement("button"); b.type = "button"; b.dataset.rf2 = "1"; b.className = "tg-rf"; b.textContent = "↻ 更新"; b.onclick = () => rfTotes(null, "", 0, true); dh.insertBefore(b, dh.querySelector("[data-x]")); }
+  }
+  // ---- 逆引き：ASIN・FN SKU → 今その商品が入っているトート ----
+  //   1) 確認済みのトート（FC リサーチの保存分）の今の中身から、その場ですぐ探す
+  //   2) FC リサーチでその商品の在庫履歴を読み、トートに入った後まだ出ていないものを探す（マスタPC経由）
+  let lastFind = "";
+  async function findTote(box, q0, quiet){
+    const q = String(q0 || "").trim().toUpperCase().replace(/\s+/g, ""); lastFind = q;
+    let pn = box.querySelector(".tg-found");
+    if (!q){ if (pn) pn.remove(); return; }
+    if (!pn){ pn = document.createElement("div"); pn.className = "tg-found"; box.querySelector(".dh").after(pn); }
+    box.querySelectorAll(".tg-c.hit").forEach(c => c.classList.remove("hit"));
+    const toteSet = new Set([...box.querySelectorAll("[data-tote]")].map(c => c.dataset.tote));
+    const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [];
+    const listed = new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => String((Array.isArray(x0) ? x0 : Object.values(x0))[1])));
+    const fl = id => { const m = String(id).match(/tsX(\d)F/i); return m ? m[1] + "F" : ""; };
+    const hits = new Map();   // トート → {id, at, u, src}
+    // 1) 保存分
+    Object.keys(fcrCache).forEach(k => { const c = fcrCache[k]; if (!c || !c.rows || !/^ts/i.test(k)) return;
+      const C = toteCycle(k, c.rows), outFn = new Set(C.packs.map(r => String(r.fn).toUpperCase()));
+      C.picks.filter(r => String(r.fn).toUpperCase() === q).forEach(r => { const o = hits.get(k); if (!o || r.d > o.at) hits.set(k, {id: k, at: r.d, u: r.u, src: "保存分", packed: outFn.has(q)}); }); });
+    const draw = (note) => {
+      const L = [...hits.values()].sort((a, b) => (toteSet.has(b.id) - toteSet.has(a.id)) || (a.at < b.at ? 1 : -1));
+      pn.innerHTML = `<b>「${esc(q)}」</b>` + (L.length ? L.map(o => `<a class="fh${toteSet.has(o.id) ? "" : " out"}" data-ft="${esc(o.id)}" title="${esc(o.src)}${o.u ? "　Pick " + esc(jpName(o.u, {n: o.u})) : ""}"><em>${esc(fl(o.id))}</em>${esc(o.id)}<small>${esc(hmS(o.at))}${o.packed ? "・一部Pack済み" : ""}${toteSet.has(o.id) ? "" : listed.has(o.id) ? "・ほかのCPT" : "・一覧にない"}</small></a>`).join("")
+        : `<span class="nd">${note ? "" : "見つかりません"}</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : "") + `<button type="button" class="fx" title="閉じる">×</button>`;
+      pn.querySelector(".fx").onclick = () => { lastFind = ""; pn.remove(); const i = box.querySelector("#tgFind"); if (i) i.value = ""; box.querySelectorAll(".tg-c.hit").forEach(c => c.classList.remove("hit")); };
+      pn.querySelectorAll("[data-ft]").forEach(a => a.onclick = () => { const c = box.querySelector(`[data-tote="${CSS.escape(a.dataset.ft)}"]`);
+        if (c){ c.scrollIntoView({block: "center", behavior: "smooth"}); c.classList.remove("hit"); void c.offsetWidth; c.classList.add("hit"); }
+        else if (tsel && !tsel.includes("all")){ tsel = ["all"]; rfTotes0(); } });
+      L.forEach(o => { const c = box.querySelector(`[data-tote="${CSS.escape(o.id)}"]`); if (c) c.classList.add("hit"); });
+      const first = L.find(o => toteSet.has(o.id)); if (first && !quiet){ const c = box.querySelector(`[data-tote="${CSS.escape(first.id)}"]`); if (c) c.scrollIntoView({block: "center", behavior: "smooth"}); }
+    };
+    draw("FC リサーチで確認中…");
+    // 2) FC リサーチ（その商品の在庫履歴）
+    try {
+      const v = await ask({kind: "fcr", ids: [q]}, 40000);
+      if (lastFind !== q) return;
+      const R0 = Object.values(v.fcr || {})[0], rows = R0 ? (Array.isArray(R0) ? R0 : Object.values(R0)) : [];
+      // トートに入った行（新ビン＝トート）で、その後そのトートから出ていないもの
+      const ins = {}, outs = {};
+      rows.forEach(r => { const nb = String(r.nb || ""), ob = String(r.ob || "");
+        if (/^ts/i.test(nb) && ob !== nb){ const o = ins[nb] || (ins[nb] = {n: 0, at: "", u: ""}); o.n += Number(r.q) || 1; if (r.d > o.at){ o.at = r.d; o.u = r.u; } }
+        if (/^ts/i.test(ob) && ob !== nb){ const o = outs[ob] || (outs[ob] = {n: 0, at: ""}); o.n += Number(r.q) || 1; if (r.d > o.at) o.at = r.d; } });
+      const now = Date.now();
+      Object.entries(ins).forEach(([id, o]) => { const out = outs[id], left = o.n - (out && out.at > "" ? out.n : 0);
+        if (now - jstMs(o.at) > 24 * 3600000) return;
+        if (out && out.at >= o.at && left <= 0) return;   // もう出ている
+        const h = hits.get(id); if (!h || o.at > h.at) hits.set(id, {id, at: o.at, u: o.u, src: "FC リサーチ", packed: !!(out && out.at > o.at)}); });
+      draw(rows.length ? "" : (v.err ? "FC リサーチ：" + v.err : "FC リサーチに履歴がありません"));
+    } catch (e){ if (lastFind === q) draw(String(e.message || e)); }
   }
   // Pack の状況：FC リサーチでトートから出た行（旧ビン＝トート）があれば着手中。30分以内の最後の人を「今 Pack している人」に
   const PACK_NOW_MIN = 30;
@@ -7013,6 +7072,19 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .dh:has(.tg-chips){flex-wrap:nowrap;gap:12px}
 #pklDrill .dh:has(.tg-chips) h3{white-space:nowrap;flex:none}
 #pklDrill .dh:has(.tg-chips) .sub{white-space:nowrap;flex:none}
+#pklDrill .tg-find{flex:none;display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+#pklDrill .tg-find input{width:200px;font:inherit;font-size:13px;padding:4px 9px;border:1.5px solid #94a3b8;border-radius:7px;outline:none}
+#pklDrill .tg-find input:focus{border-color:#1d4ed8;box-shadow:0 0 0 3px #dbeafe}
+#pklDrill .dh .tg-find button{margin:0 !important;width:auto !important;height:auto !important;font:inherit !important;font-size:12.5px !important;font-weight:800 !important;color:#fff !important;background:#0f172a !important;border-radius:7px;padding:4px 10px !important;line-height:1.4 !important}
+#pklDrill .dh .tg-find + button.tg-go{margin-left:8px}
+#pklDrill .tg-found{position:sticky;top:57px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:8px 16px 0;padding:7px 12px;background:#fffbeb;border:1.5px solid #f59e0b;border-radius:10px;font-size:13px}
+#pklDrill .tg-found a.fh{cursor:pointer;display:inline-flex;align-items:baseline;gap:6px;background:#fff;border:1.5px solid #f59e0b;border-radius:8px;padding:3px 10px;font-family:ui-monospace,Menlo,monospace;font-weight:800;color:#0f172a}
+#pklDrill .tg-found a.fh em{font-style:normal;font-family:inherit;background:#0f172a;color:#fff;border-radius:5px;padding:0 6px;font-size:13px}
+#pklDrill .tg-found a.fh small{font-family:"Hiragino Sans",sans-serif;font-weight:700;color:#64748b;font-size:11px}
+#pklDrill .tg-found a.fh.out{border-style:dashed;opacity:.8}
+#pklDrill .tg-found .fx{margin-left:auto !important;background:none !important;border:none;font-size:18px !important;color:#92400e !important;cursor:pointer}
+#pklDrill .tg-c.hit{outline:4px solid #f59e0b;outline-offset:1px;background:#fffbeb;animation:tgHit 1s ease 2}
+@keyframes tgHit{50%{outline-color:#fde68a}}
 #pklDrill .tg-chips{display:flex;gap:4px;flex-wrap:nowrap;align-items:center;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 0}
 #pklDrill .tg-chips::-webkit-scrollbar{display:none}
 #pklDrill .tg-chip{flex:none;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
