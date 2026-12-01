@@ -6668,7 +6668,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const ins = rows.filter(r => r.nb === id && r.ob !== id).sort((a, b) => a.d < b.d ? -1 : 1), outs = rows.filter(r => r.ob === id && r.nb !== id).sort((a, b) => a.d < b.d ? -1 : 1);
     const lastIn = ins.length ? ins[ins.length - 1].d : "";
     const prevEnd = outs.filter(r => r.d < lastIn).map(r => r.d).pop() || "";
-    return {picks: ins.filter(r => r.d > prevEnd), packs: outs.filter(r => r.d > lastIn)};
+    // 今の状況だけ：Pack は直近30分に出した行がある回だけ（その回の分）。Pick は12時間以内の分だけ
+    const now = Date.now(), packs = outs.filter(r => r.d > lastIn), lastOut = packs.length ? jstMs(packs[packs.length - 1].d) : 0;
+    const live = lastOut && now - lastOut < PACK_NOW_MIN * 60000;
+    return {picks: ins.filter(r => r.d > prevEnd && now - jstMs(r.d) < 12 * 3600000), packs: live ? packs.filter(r => now - jstMs(r.d) < 3 * 3600000) : []};
   }
   const byPerson = L => { const g = {}; L.forEach(r => { const o = g[r.u] || (g[r.u] = {u: r.u, n: 0, a: r.d, b: r.d}); o.n += r.q || 1; if (r.d < o.a) o.a = r.d; if (r.d > o.b) o.b = r.d; }); return Object.values(g).sort((a, b) => a.a < b.a ? -1 : 1); };
   const jstMs = d => { const t = Date.parse(String(d || "").replace(" ", "T") + "+09:00"); return isNaN(t) ? 0 : t; };
@@ -6727,7 +6730,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       if (pk.length || pi.length){
         const fx = document.createElement("div"); fx.className = "tg-x tg-f";
         const pl = u => { const p = personOf(u); return p ? `　配置：${esc(X_place(floorOf(p), locOf(p)))}` : ""; };
-        fx.innerHTML = pk.map(o => `<div><em class="st s-w">Pack中</em> <b>${who(o.u)}</b>　${nf(o.n)}個済み　<b>${hmS(o.a)}</b>${hmS(o.b) !== hmS(o.a) ? `〜<b>${hmS(o.b)}</b>` : ""}${pl(o.u)}</div>`).join("") +
+        const cur = pk.slice().sort((a, b) => a.b < b.b ? 1 : -1)[0];   // いま Pack している人（最後に Pack した人）だけ
+        fx.innerHTML = (cur ? `<div><em class="st s-w">Pack中</em> <b>${who(cur.u)}</b>　${nf(cur.n)}個済み　最後 <b>${hmS(cur.b)}</b>${pl(cur.u)}</div>` : "") +
           pi.map(o => `<div><em class="st s-i">Pick</em> <b>${who(o.u)}</b>　${nf(o.n)}個　<b>${hmS(o.a)}</b>${hmS(o.b) !== hmS(o.a) ? `〜<b>${hmS(o.b)}</b>` : ""}</div>`).join("");
         x.after(fx); added = true;
       }
