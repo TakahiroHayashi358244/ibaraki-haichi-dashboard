@@ -6157,6 +6157,8 @@ window.PKL = (function(){
       return (Array.isArray(A) ? A : Object.values(A || {})).some(x => aKey(x) === zk);
     }).map(([u]) => u);
   }
+  // 盤面の札は名字だけ（「野間 康人」→「野間」。空白のない名前は4文字まで、それより長ければ先頭3文字）。フルネームはカーソルで
+  const sei = n => { const t = String(n || "").trim(); const m = t.split(/[\s　]+/); if (m.length > 1 && m[0]) return m[0]; return t.length > 4 ? t.slice(0, 3) : t; };
   /* ---------- 集計 ---------- */
   function build(){
     rebuild();
@@ -6276,6 +6278,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .c .gb{height:7px;border-radius:4px;background:#fecaca;overflow:hidden}
 #pklModal .c .gb.z{visibility:hidden}
 #pklModal .c .gl.sp{visibility:hidden}
+#pklModal .c .gl{height:15px;line-height:15px;flex:none}
+#pklModal .c .gb{flex:none}
 #pklModal .c .gb i{display:block;height:100%;background:#93c5fd}
 #pklModal .c .gl{display:flex;justify-content:space-between;gap:4px;font-size:10.5px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden}
 #pklModal .c .gl em{font-style:normal;color:#dc2626}
@@ -6382,7 +6386,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
               const all = B.cpt ? allQ(p.u) : null, ex = all != null && all !== p.q ? `<small class="al" title="全CPTの Pick 指示">全${nf(all)}</small>` : "";
               // その人の Pick の進み（詳細画面と同じ Pick済み／指示）を名前の下に細いバーで
               const G = live && live.pg && live.pg[p.u], pr = G && G.t ? Math.min(1, G.d / G.t) : null;
-              return `<span class="p ${cls}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}${G && G.t ? `\nPick ${G.d}/${G.t}` : ""}"><span class="nm">${esc(p.name)}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
+              return `<span class="p ${cls}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}${G && G.t ? `\nPick ${G.d}/${G.t}` : ""}"><span class="nm">${esc(sei(p.name))}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
             }).join("") : (C.od && !(C.res || []).length ? `<span class="no">誰もいない</span>` : "")}` +
             ((C.res || []).length ? `<span class="rsv" title="${esc("FC Eligibility で付与（予約）：" + C.res.map(u => jpName(u, {n: u})).join("・") + "\n押すと名前を表示")}"><span>予約</span><b>${C.res.length}人</b></span>` : "") + `</div></div>`;
       });
