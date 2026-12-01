@@ -6423,6 +6423,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .pi-bar{flex:1;height:12px;background:#e2e8f0;border-radius:6px;overflow:hidden;min-width:120px}
 #pklDrill .pi-bar i{display:block;height:100%;background:#1d4ed8;border-radius:6px}
 #pklDrill .pi-pc{font-size:14px;font-weight:900;color:#1d4ed8;min-width:40px;text-align:right}
+#pklDrill .pi-q{font-size:11.5px;color:#475569;display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin-top:1px}
+#pklDrill .pi-q span{font-weight:800;color:#64748b;margin-right:3px}
+#pklDrill .pi-q em{font-style:normal;font-family:ui-monospace,Menlo,monospace;background:#f1f5f9;border-radius:4px;padding:0 5px;font-size:11.5px}
+#pklDrill .pi-q em.me{background:#fef3c7;color:#92400e;font-weight:800}
+#pklDrill .pi-q.me b{color:#b45309;font-size:13px}
 #pklDrill .pi-s{font-size:11.5px;color:#475569;margin:2px 0 3px}#pklDrill .pi-s b{color:#0f172a}
 #pklDrill .dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e5e7eb;position:sticky;top:0;background:#fff}
 #pklDrill .dh h3{margin:0;font-size:17px}
@@ -6480,11 +6485,22 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const bd = Object.entries(by).sort((x, y) => x[0] < y[0] ? -1 : 1).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・");
       const chips = Object.entries(by).sort((x, y) => x[0] < y[0] ? -1 : 1).map(([k, n]) => `<span class="pi-c${/^超過/.test(k) ? " ov" : ""}">${esc(k)} <b>${nf(n)}</b></span>`).join("");
       // Pick の進み（Picking Console Sync v1.3 以降）：今の指示のうち何個 Pick したか
-      const G = live && live.pg && live.pg[u];
+      const G = live && live.pg && live.pg[u], q2 = queueOf(u);
       if (G && G.t){ const d = Math.min(G.d, G.t), pc = Math.round(d / G.t * 100);
         return `<td class="pi" title="${esc(bd)}"><div class="pi-g"><span class="pi-n">${nf(d)}<small>/${nf(G.t)}</small></span><span class="pi-bar"><i style="width:${pc}%"></i></span></div>` +
-          `<div class="pi-s">残り <b>${nf(tq)}</b>　${G.s ? hm(G.s) + "〜" : ""}</div><span class="pi-cs">${chips}</span></td>`; }
-      return `<td class="pi" title="${esc(bd)}"><span class="pi-n">${nf(tq)}</span><span class="pi-cs">${chips}</span></td>`; };
+          `<div class="pi-s">残り <b>${nf(tq)}</b>　${G.s ? hm(G.s) + "〜" : ""}</div>${q2}</td>`; }
+      return `<td class="pi" title="${esc(bd)}"><span class="pi-n">${nf(tq)}</span>${q2}</td>`; };
+    // Pick の順番（ビンの若い順に指示が落ちる。Picking Console Sync v1.4 以降）：次のビンと、選んだ CPT・このマスの分が何番目か
+    const queueOf = u => {
+      const L = live && live.pl && live.pl[u]; if (!L) return "";
+      const Q = (Array.isArray(L) ? L : Object.values(L)).map(x => Array.isArray(x) ? x : Object.values(x));
+      if (!Q.length) return "";
+      const short = b => String(b).replace(/^P-\d+-/i, "");
+      const mine = Q.map((x, i) => ({i: i + 1, b: x[0], t: x[1], q: x[2]})).filter(x => keyMatch(x.t, key) && (!f || (String(x.b).match(/^P-(\d+)-/i) || [])[1] + "F" === f) && (!a || aIs(String(x.b).replace(/^P-(\d+)-([A-Z]).*$/i, "p$1-$2"), a)));
+      const pos = mine.length ? mine.map(x => x.i).slice(0, 6).join("・") + (mine.length > 6 ? "…" : "") : "";
+      return `<div class="pi-q"><span>次</span>${Q.slice(0, 3).map((x, k) => `<em${mine.some(m => m.i === k + 1) ? ' class="me"' : ""}>${esc(short(x[0]))}</em>`).join("›")}</div>` +
+        (pos ? `<div class="pi-q me"><span>この分</span><b>${pos}番目</b>${mine[0].i > 1 ? `（あと ${mine[0].i - 1}件の後）` : "（次）"}</div>` : "");
+    };
     const row = (u, q, areas) => {
       const p = pk[u] || {}, per = personOf(u), off = !p.a;
       const at = p.f ? `${p.f}-${p.z}` : "-", loc = String(p.l || "").replace(/^P-\d+-/, "");
@@ -6498,11 +6514,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     };
     h += `<h4>付与されている人（このピックがスキャナーに入っている人）</h4>`;
     h += asg.length
-      ? `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示・残りのCPT・エリア別</small></th><th style="text-align:right;color:#64748b">うち この分</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
+      ? `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示</small></th><th style="text-align:right;color:#64748b">うち この分</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
       : `<div class="note">まだ誰にも付与されていません。</div>`;
     if (here.length){
       h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}にいる人・ほかのCPTの指示がある人（このCPTの付与はなし）</h4>`;
-      h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示・残りのCPT・エリア別</small></th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
+      h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示</small></th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
     }
     // 付与されている人を上に、未付与の内訳はその下
     h += unBlock(f, key, a, sc, pk);
@@ -6548,7 +6564,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const scAll = (live && live.sc) || [];
     return Object.values(m).map(o => { const as = Math.min(o.n, inSc[o.bin + "|" + minKey(o.t)] || 0);
         // 付与されている人：同じゾーン・同じ CPT の指示がスキャナーに入っている人（ビン単位では分からないので候補）
-        const who = as ? [...new Set(scAll.filter(r => r.f === o.f && aKey(r.a) === aKey(o.area) && minKey(r.t) === minKey(o.t)).map(r => r.u))] : [];
+        let who = as ? [...new Set(scAll.filter(r => r.f === o.f && aKey(r.a) === aKey(o.area) && minKey(r.t) === minKey(o.t)).map(r => r.u))] : [];
+        // v1.4 の人ごとのビン一覧があれば、そのビンを持っている人と何番目かを正確に
+        const PL = live && live.pl;
+        if (as && PL){ const ex = []; Object.entries(PL).forEach(([u, L]) => { const Q = (Array.isArray(L) ? L : Object.values(L)).map(x => Array.isArray(x) ? x : Object.values(x));
+          const i = Q.findIndex(x => String(x[0]).toUpperCase() === String(o.bin).toUpperCase() && minKey(x[1]) === minKey(o.t)); if (i >= 0) ex.push({u, i: i + 1}); });
+          if (ex.length) { who = ex.map(x => x.u); o.pos = ex; } }
         return Object.assign(o, {as, un:o.n - as, who}); })
       .filter(o => all || o.un > 0).sort((x, y) => (x.cls === 2) - (y.cls === 2) || (y.un > 0) - (x.un > 0) || String(x.bin).localeCompare(String(y.bin)));
   }
@@ -6623,7 +6644,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
           return `<h4>このCPTの残りのビン（まだ Pick されていない分：${P0.length}ビン・${sum("n")}個／付与済み ${sum("as")}・未付与 ${sum("un")}${np.length ? `／NonPick ${nf(np.reduce((s, b) => s + b.un, 0))}個` : ""}）</h4>` +
           `<table><thead><tr><th>ビン</th>${multi ? "<th>CPT</th>" : ""}<th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>状態</th><th>区分</th><th>Process Path</th></tr></thead><tbody>` +
           B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${rlink(b.items[0] && b.items[0].binH, b.bin)}</td>${multi ? `<td>${b.t ? esc(hm(b.t)) : "超過"}</td>` : ""}<td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:${b.un ? "#dc2626" : "#94a3b8"}">${nf(b.un)}</td>` +
-            `<td>${b.as ? `<span class="tag" style="background:#ccfbf1;color:#115e59">付与済み</span> ${b.who.map(u => esc(jpName(u, {n: u}))).join("・")}` : ""}${b.un && b.cls !== 2 ? ` <span class="tag" style="background:#fee2e2;color:#b91c1c">未付与</span>` : ""}</td>` +
+            `<td>${b.as ? `<span class="tag" style="background:#ccfbf1;color:#115e59">付与済み</span> ${b.pos ? b.pos.map(x => `${esc(jpName(x.u, {n: x.u}))}<small style="color:#b45309;font-weight:800;margin-left:3px">${x.i}番目</small>`).join("・") : b.who.map(u => esc(jpName(u, {n: u}))).join("・")}` : ""}${b.un && b.cls !== 2 ? ` <span class="tag" style="background:#fee2e2;color:#b91c1c">未付与</span>` : ""}</td>` +
             `<td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") +
           `</tbody></table><div class="note">この表にあるのは、まだ Pick されていない商品です（Rodeo の残り）。Pick されると Rodeo から消えて、この表から外れます（Pick済みは「Pack待ち」のトートへ）。</div>` + itemTable(B, true); })()
         : `<div class="note">このCPTの残りのビンはありません（全部 Pick 済み）。</div>`) : "") +
