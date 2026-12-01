@@ -6812,17 +6812,20 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const line = (st, cls, f, u, t) => { const co = coOf(u);
       return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　${cls === "s-i" ? `<a class="pu" data-pu="${esc(u)}" title="押すと Pick した BIN を表示">${nm(u)}</a>` : `<b>${nm(u)}</b>`}${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}</div>`; };
     const bind = () => x.querySelectorAll("[data-pu]").forEach(a => a.onclick = ev => { ev.stopPropagation(); pickBins(id, a.dataset.pu, a.closest(".tl")); });
-    const fc = fcrCache[fKey(id)]; let lines = "";
+    const fc = fcrCache[fKey(id)]; let lines = "", hasPick = false;
     if (fc && fc.rows){
       const C = toteCycle(id, fc.rows), pk = byPerson(C.packs), pi = byPerson(C.picks);
       const cur = pk.slice().sort((a, b) => a.b < b.b ? 1 : -1)[0];   // いま Pack している人だけ
       if (cur) lines += line("Pack中", "s-w", fl(cur.u), cur.u, hmS(cur.b));
-      lines += pi.map(o => line("Pick", "s-i", tf, o.u, hmS(o.b || o.a))).join("");
+      lines += pi.map(o => line("Pick", "s-i", tf, o.u, hmS(o.b || o.a))).join(""); hasPick = pi.length > 0;
     }
-    if (lines || !r){ x.innerHTML = lines || `<div class="nd">記録なし</div>`; bind(); return; }
+    // FC リサーチに Pick の記録がないとき（Pack中でも）は、Picking Console の記録から Pick した人を出す
+    if (hasPick || !r){ x.innerHTML = lines || `<div class="nd">記録なし</div>`; bind(); return; }
+    if (lines){ x.innerHTML = lines; bind(); }
     toteRec(id).then(o => {
-      x.innerHTML = o ? line("Pick", "s-i", o.f || tf, o.u, hm(o.e || o.s)) : `<div class="nd">記録なし</div>`; bind();
-    }, () => { x.innerHTML = `<div class="nd">記録なし</div>`; });
+      const pl = o ? line("Pick", "s-i", o.f || tf, o.u, hm(o.e || o.s)) : "";
+      x.innerHTML = lines + pl || `<div class="nd">記録なし</div>`; bind();
+    }, () => { x.innerHTML = lines || `<div class="nd">記録なし</div>`; bind(); });
   }
   // Pick した BIN：FC リサーチの在庫履歴で、このトートの今の中身のうち、その人が入れた行（旧ビン＝ピックした BIN）
   async function pickBins(id, u, ln){
