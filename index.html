@@ -6627,13 +6627,32 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   const TCHK = "pkl_tote_chk";
   const getChk = () => { try { return new Set(JSON.parse(localStorage.getItem(TCHK) || "[]")); } catch (e) { return new Set(); } };
   const setChk = s => { try { localStorage.setItem(TCHK, JSON.stringify([...s].slice(-3000))); } catch (e) {} };
-  function rfTotes(ts, label, v, force){ ensure(["rodeoTotes"], force).then(() => rfTotes0(ts, label, v)); }
-  function rfTotes0(ts, label, v){
-    const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], T = (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(x[0], ts));
+  // CPTの選び分け（ヘッダーのボタン。複数可）：Passed／1st〜7th／Future、["all"]＝全CPT
+  let tsel = null;
+  function toteGroups(T0){
+    const now = Date.now(), ts = [...new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0))];
+    const past = ts.filter(t => !t || t < now), up = ts.filter(t => t && t >= now).sort((a, b) => a - b), G = [];
+    if (past.length) G.push({key: "passed", label: "Passed", ts: past, past: true});
+    up.slice(0, 7).forEach((t, i) => G.push({key: String(t), label: `${["1st","2nd","3rd"][i] || (i + 1) + "th"} ${hm(t)}`, ts: [t]}));
+    if (up.length > 7) G.push({key: "future", label: "Future", ts: up.slice(7)});
+    return G;
+  }
+  function rfTotes(ts, label, v, force){ ensure(["rodeoTotes"], force).then(() => {
+    // 表の数字から開いたとき：その CPT を選んだ状態にする
+    if (ts){ const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], G = toteGroups(T0);
+      const k = G.filter(g => g.ts.some(t => inTs(t, ts))).map(g => g.key);
+      tsel = !k.length || /全CPT|合計/.test(label || "") || k.length === G.length ? ["all"] : k; }
+    rfTotes0();
+  }); }
+  function rfTotes0(){
+    const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], G = toteGroups(T0);
+    if (!tsel || !tsel.length) tsel = ["all"];
+    const isAll = tsel.includes("all"), Gs = isAll ? G : G.filter(g => tsel.includes(g.key));
+    const ts = Gs.flatMap(g => g.ts), label = isAll ? "全CPT" : Gs.map(g => g.label).join("・"), v = 0;
+    const T = (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(Number(x[0]) || 0, ts));
     const tot = T.reduce((s, x) => s + (Number(x[3]) || 1), 0), totT = new Set(T.map(x => String(x[1]))).size;
-    const show = popup(`Pack待ち（Pick済み・未Pack）　${label}　合計 ${nf(tot || v)}注文・トート ${nf(totT)}`);
+    const show = popup(`Pack待ち（Pick済み・未Pack）`);
     const el = document.getElementById("pklDrill"); if (el) el.classList.add("wide");
-    if (!T.length){ show(`<div class="note" style="margin-top:12px">トートの明細がありません（この先30時間のCPTが対象です）。</div>`); return; }
     const FL = ["6F", "5F", "4F", "3F", "2F"], by = {};
     T.forEach(x => { const f = x[2] || "?", id = String(x[1]); const F = by[f] || (by[f] = {n: 0, m: new Map()}); const q = Number(x[3]) || 1; F.n += q;
       const o = F.m.get(id) || {id, f, n: 0, h: 0, t: null, st: ""}; o.n += q; o.h = Math.max(o.h, dwH(x[4]));
@@ -6650,7 +6669,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const red = !t || t - Date.now() < 3600000, d = t ? new Date(t) : null;
       const lb = !t || t < now0 ? "超過CPTあり" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(t) + "CPTあり";
       return `<em class="cp${red ? " red" : ""}">${lb}</em>`; };
-    const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
+    // フロアは0件でも全部出す（レイアウトを変えない）
+    FL.forEach(f => { if (!by[f]) by[f] = {n: 0, m: new Map()}; });
+    const fls = FL.concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
     const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">確認中…</span></div>`;
     // 状態は3つだけ：Pick中（InProgress）／Pack待ち（InTransit・AtDestination）／Pack中（到着したトートで、今の中身の Pack が始まっている）
@@ -6661,9 +6682,16 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const cols = fls.map(f => { const L0 = [...by[f].m.values()].sort((a, b) => tKey(a) - tKey(b) || b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
-      return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}" data-ord="${o.ord}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+      return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}" data-ord="${o.ord}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+    const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}">${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>` +
+      `<span class="tg-sum">合計 <b>${nf(tot)}</b>注文・トート <b>${nf(totT)}</b></span>`;
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
+    { const h3 = box.querySelector(".dh h3"); if (h3) h3.insertAdjacentHTML("afterend", chips);
+      box.querySelectorAll("[data-tc]").forEach(c => c.onclick = () => { const k = c.dataset.tc;
+        if (k === "all") tsel = ["all"];
+        else { tsel = tsel.filter(x => x !== "all"); tsel = tsel.includes(k) ? tsel.filter(x => x !== k) : tsel.concat(k); }
+        rfTotes0(); }); }
     box.querySelectorAll("[data-tote]").forEach(c => c.onclick = () => toteInfo(c));
     // 記録（いつ・誰が・どこで）が取れたトートは番号を青字に
     box.querySelectorAll("[data-tote]").forEach(c => toteRec(c.dataset.tote).then(o => { if (o) c.classList.add("rec"); }));
@@ -6677,7 +6705,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const chk2 = all.filter(o => hasSt ? o.st === "D" : true).slice(0, 200);
     packStatus(box, chk2);
     // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
-    const dh = box.querySelector(".dh"); if (dh && !dh.querySelector("[data-rf2]")) { const b = document.createElement("button"); b.type = "button"; b.dataset.rf2 = "1"; b.className = "tg-rf"; b.textContent = "↻ 更新"; b.onclick = () => rfTotes(ts, label, v, true); dh.insertBefore(b, dh.querySelector("[data-x]")); }
+    const dh = box.querySelector(".dh"); if (dh && !dh.querySelector("[data-rf2]")) { const b = document.createElement("button"); b.type = "button"; b.dataset.rf2 = "1"; b.className = "tg-rf"; b.textContent = "↻ 更新"; b.onclick = () => rfTotes(null, "", 0, true); dh.insertBefore(b, dh.querySelector("[data-x]")); }
   }
   // Pack の状況：FC リサーチでトートから出た行（旧ビン＝トート）があれば着手中。30分以内の最後の人を「今 Pack している人」に
   const PACK_NOW_MIN = 30;
@@ -6856,6 +6884,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   (() => { const st = document.createElement("style"); st.textContent = `
 #pklDrill .dh button.tg-rf{color:#1e293b !important;font-size:12px !important;line-height:1.4 !important;width:auto !important;height:auto !important;flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:auto;margin-right:8px}
 #pklDrill .dh button.tg-rf + button{margin-left:0}
+#pklDrill .tg-chips{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#pklDrill .tg-chip{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 11px;font-size:13px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
+#pklDrill .tg-chip:hover{border-color:#2563eb}
+#pklDrill .tg-chip.past{color:#dc2626}
+#pklDrill .tg-chip.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
+#pklDrill .tg-chip.all{margin-left:6px}
+#pklDrill .tg-sum{font-size:15px;font-weight:700;color:#334155;white-space:nowrap}#pklDrill .tg-sum b{font-size:18px}
 #pklDrill .tg-f{background:#f0fdf4;border-color:#bbf7d0}
 #pklDrill .tg-x .st{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px}
 #pklDrill .tg-x .fh{font-size:11px;font-weight:800;color:#15803d}
@@ -6886,7 +6921,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-h .f{font-size:30px;font-weight:900;grid-row:1/3;align-self:center;line-height:1}
 #pklDrill .tg-h .n{font-size:26px;font-weight:900;text-align:right;font-variant-numeric:tabular-nums;line-height:1.1}#pklDrill .tg-h .n small{font-size:11px;color:#475569;margin-left:3px}
 #pklDrill .tg-h .tt{font-size:12px;font-weight:800;color:#475569;text-align:right}
-#pklDrill .tg-c .cp{font-style:normal;font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap}#pklDrill .tg-c .cp.red{color:#dc2626;font-weight:800}
+#pklDrill .tg-col.z .tg-h{opacity:.45}#pklDrill .tg-c .cp{font-style:normal;font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap}#pklDrill .tg-c .cp.red{color:#dc2626;font-weight:800}
 #pklDrill .tg-c .st{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
 #pklDrill .tg-c .st:empty{display:none}
 #pklDrill .s-i{background:#e0f2fe;color:#0369a1}#pklDrill .s-t{background:#f1f5f9;color:#475569}#pklDrill .s-d{background:#fef3c7;color:#92400e}
