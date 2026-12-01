@@ -6459,14 +6459,14 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     let h = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3>${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     if (!live){ el.innerHTML = h + `<div class="msg">Picking Console からのデータがまだありません。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div></div>`; return; }
     const pk = live.pickers || {};
-    const sc = (live.sc || []).filter(r => keyMatch(r.t, key) && (!f || r.f === f) && (!a || String(r.a || "").toLowerCase() === a));
+    const sc = (live.sc || []).filter(r => keyMatch(r.t, key) && (!f || r.f === f) && aIs(r.a, a));
     const by = {};
     sc.forEach(r => { const o = by[r.u] || (by[r.u] = {u:r.u, q:0, areas:{}}); o.q += r.q || 0; o.areas[r.a] = (o.areas[r.a] || 0) + (r.q || 0); });
     const asg = Object.values(by).sort((x, y) => y.q - x.q), asq = asg.reduce((s, x) => s + x.q, 0);
     // このロケにいる人（停止中も）＋このロケに別の CPT の指示が入っている人（選んだ CPT の付与はなし）
-    const inArea = r => (!f || r.f === f) && (!a || String(r.a || "").toLowerCase() === a);
+    const inArea = r => (!f || r.f === f) && aIs(r.a, a);
     const otherSc = new Set(((live && live.sc) || []).filter(inArea).map(r => r.u));
-    const hereU = new Set(Object.entries(pk).filter(([u, p]) => a ? String(p.pa || "").toLowerCase() === a : (f ? p.f === f : true)).map(([u]) => u));
+    const hereU = new Set(Object.entries(pk).filter(([u, p]) => a ? aIs(p.pa, a) : (f ? p.f === f : true)).map(([u]) => u));
     const here = [...new Set([...hereU, ...otherSc])].filter(u => !by[u]).map(u => Object.assign({u}, pk[u] || {}))
       .sort((x, y) => (!!y.a - !!x.a) || ((pk[y.u] || {}).t || 0) - ((pk[x.u] || {}).t || 0));
     h += `<div class="tiles"><div class="t"><div class="l">残り（${srcName()}）</div><div class="v">${nf(v)}</div></div>
@@ -6488,7 +6488,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const row = (u, q, areas) => {
       const p = pk[u] || {}, per = personOf(u), off = !p.a;
       const at = p.f ? `${p.f}-${p.z}` : "-", loc = String(p.l || "").replace(/^P-\d+-/, "");
-      const moved = a && p.pa && String(p.pa).toLowerCase() !== a;
+      const moved = a && p.pa && !aIs(p.pa, a);
       const st = off ? `停止 ${p.t ? Math.floor((now - p.t) / 60000) : "-"}分` : "ピック中";
       const pl = per ? X_place(floorOf(per), locOf(per)) : `<span class="tag gray">配置に見当たらない</span>`;
       const ar = !a && areas ? Object.entries(areas).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・") : "";
@@ -6526,6 +6526,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   // 未付与のビン：Rodeo の残り（ビン×CPT）から、スキャナーに入っている数（同じビン×CPT）を引く
   const CLS = ["", "Prioritized", "NonPick"];
+  // Pick Area の比較はゾーン単位（p4-q と p4-q_air などを同じに扱う）。マスの数（ゾーンで数えている）とそろえる
+  const aKey = v => { const m = String(v || "").match(/p(\d+)\s*-\s*([a-z])/i); return m ? ("p" + m[1] + "-" + m[2]).toLowerCase() : String(v || "").toLowerCase(); };
+  const aIs = (v, a) => !a || aKey(v) === aKey(a);
   function binsFor(f, key, a){
     if (!rbins || !rbins.items) return null;
     const inSc = {};
@@ -6535,7 +6538,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const arr = Array.isArray(it) ? it : Object.values(it), [t, bin, area, q, cls, pp] = arr;
       const fl = ((String(bin).match(/^P-(\d+)-/) || [])[1] || "") + "F";
       if (f && fl !== f) return;
-      if (a && String(area).toLowerCase() !== a) return;
+      if (a && !aIs(area, a) && !(String(area || "") === "" && aIs(String(bin).replace(/^P-(\d+)-([A-Z]).*$/i, "p$1-$2"), a))) return;
       if (!(t === 0 ? keyMatch(Date.now() - 1, key) || key === "passed" : keyMatch(t, key))) return;
       const k = bin + "|" + minKey(t);
       const o = m[k] || (m[k] = {bin, t, area, f:fl, n:0, cls:0, pp, items:[]});
@@ -6588,7 +6591,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const c = P.cols(), fl = f ? [f] : FLOORS, rows = [];
     fl.forEach(ff => {
       const m = {};
-      P.rowsOf(ff).forEach(r => { const ar = String(r[c.iPA] || "").trim(); if (!ar || (a && ar.toLowerCase() !== a)) return; const n = I.reduce((s, i) => s + P.num(r[i]), 0); if (!n) return; m[ar] = (m[ar] || 0) + n; });
+      P.rowsOf(ff).forEach(r => { const z = P.zoneOf(r, c); let ar = String(r[c.iPA] || "").trim();
+        if (a ? (z.toLowerCase() !== a.split("-")[1] || "p" + ff.replace("F", "") !== a.split("-")[0]) : !ar) return;   // マスと同じく「ゾーン」で数える（p4-q_air なども含める）
+        if (!ar) ar = "p" + ff.replace("F", "") + "-" + z.toLowerCase(); const n = I.reduce((s, i) => s + P.num(r[i]), 0); if (!n) return; m[ar] = (m[ar] || 0) + n; });
       Object.entries(m).forEach(([ar, n]) => {
         const as = sc.filter(r => String(r.a || "").toLowerCase() === ar.toLowerCase()).reduce((s, r) => s + (r.q || 0), 0);
         const zz = (ar.match(/^p\d+\s*-\s*([a-z])/i) || [])[1] || "";
@@ -6813,6 +6818,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     let pn = box.querySelector(".tg-found");
     if (!q){ if (pn) pn.remove(); return; }
     if (!pn){ pn = document.createElement("div"); pn.className = "tg-found"; box.querySelector(".dh").after(pn); }
+    pn.style.top = (box.querySelector(".dh").offsetHeight || 57) + "px";
     box.querySelectorAll(".tg-c.hit").forEach(c => c.classList.remove("hit"));
     const toteSet = new Set([...box.querySelectorAll("[data-tote]")].map(c => c.dataset.tote));
     const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [];
