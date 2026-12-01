@@ -6695,7 +6695,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const chk = getChk();
     const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">データ収集中…</span></div>`;
     // 状態は3つだけ：Pick中（InProgress）／Pack待ち（InTransit・AtDestination）／Pack中（到着したトートで、今の中身の Pack が始まっている）
-    const stTag = o => o.st === "I" ? `<em class="st s-i">Pick中</em>` : `<em class="st s-d" data-st="${esc(o.id)}">Pack待ち</em>`;
+    const stTag = o => o.st === "I" ? `<em class="st s-i" data-st="${esc(o.id)}" data-st0="I">Pick中</em>` : `<em class="st s-d" data-st="${esc(o.id)}">Pack待ち</em>`;
     const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>状態：<em class="st s-i">Pick中</em> <em class="st s-d">Pack待ち</em> <em class="st s-w">Pack中</em>　<b style="color:#1d4ed8">青字</b>のトートは押すと Pick した人を表示</div>`;
     //   並び：Pack中 → Pick中 → Pack待ち、その中は直近CPT順（超過が先）→ 注文数の多い順
     const tKey = o => o.t === null ? Infinity : o.t;
@@ -6723,7 +6723,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const o = allM.get(id) || {id, f: x[2] || "?", st: ""}; if (w && (!o.st || "ITD".indexOf(w) < "ITD".indexOf(o.st))) o.st = w; allM.set(id, o); });
     const shown = new Set(fls.flatMap(f => [...by[f].m.keys()]));
     const all = [...allM.values()].sort((a, b) => (shown.has(b.id) ? 1 : 0) - (shown.has(a.id) ? 1 : 0)), hasSt = all.some(o => o.st);
-    const chk2 = all.filter(o => hasSt ? o.st === "D" : true).slice(0, 200);
+    // 表示中のトートは全部確認（ほかの CPT の商品を Pack 中でも Pack中 と出す。Rodeo で Pick中・移動中のままでも Pack が始まっていることがある）
+    //   表示していないトートは到着分（AtDestination）だけ（今 Pack している人を出すため）
+    const chk2 = all.filter(o => shown.has(o.id) || (hasSt ? o.st === "D" : true)).slice(0, 200);
     packStatus(box, chk2);
     // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
     { const dh0 = box.querySelector(".dh"); if (dh0 && !dh0.querySelector("[data-gopick]")) { const g = document.createElement("button"); g.type = "button"; g.dataset.gopick = "1"; g.className = "tg-go"; g.textContent = "Pick状況 ›"; g.title = "直近CPTのピック状況へ（選んでいる CPT のまま）";
@@ -6775,7 +6777,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       // トートは使い回すので、今の中身（最後にトートへ入れた時刻より後）だけを見る
       const rows = H[fKey(o.id)] || [], outs = toteCycle(o.id, rows).packs.slice().sort((a, b) => a.d < b.d ? 1 : -1);
       const tag = box.querySelector(`[data-st="${CSS.escape(o.id)}"]`);
-      if (!outs.length){ if (tag && tag.classList.contains("s-w")){ tag.className = "st s-d"; tag.textContent = "Pack待ち"; tag.title = ""; } return; }   // Pack待ち
+      if (!outs.length){ if (tag && tag.classList.contains("s-w")){ const I = tag.dataset.st0 === "I"; tag.className = "st " + (I ? "s-i" : "s-d"); tag.textContent = I ? "Pick中" : "Pack待ち"; tag.title = ""; } return; }   // 元の状態のまま
       const last = outs[0], ms = jstMs(last.d), recent = ms && Date.now() - ms < PACK_NOW_MIN * 60000;
       if (tag){ tag.className = "st s-w"; tag.textContent = "Pack中"; tag.title = `${jpName(last.u, {n: ""}) || last.u}（${last.u}）　最後に Pack ${hmS(last.d)}（${outs.reduce((s, r) => s + (r.q || 1), 0)}個済み）`; }
       if (recent){ const k = last.u, P = packers[k] || (packers[k] = {u: k, totes: [], f: o.f, at: ms}); P.totes.push(o.id); if (ms > P.at) { P.at = ms; P.f = o.f; } }
@@ -6837,10 +6839,14 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         return;
       }
       const area = bn => { const m = String(bn || "").match(/^P-(\d+)-([A-Z])/i); return m ? `${m[1]}F-${m[2].toUpperCase()}` : ""; };
-      const q = P.reduce((s, r) => s + (Number(r.q) || 1), 0);
-      b.innerHTML = `<table><thead><tr><th>時刻</th><th>エリア</th><th>BIN</th><th>FN SKU</th><th>個数</th></tr></thead><tbody>` +
-        P.map(r => `<tr><td>${esc(hmS(r.d))}</td><td>${esc(area(r.ob))}</td><td class="bn">${esc(r.ob || "")}</td><td class="bn">${esc(r.fn || "")}</td><td style="text-align:right">${nf(r.q || 1)}</td></tr>`).join("") +
-        `</tbody></table><div class="nd" style="margin-top:2px">計 ${nf(q)}個・${P.length}行</div>`;
+      // FC リサーチは1個ずつ1行なので、同じ BIN・同じ商品はまとめる（時刻は最初〜最後）
+      const G = new Map();
+      P.forEach(r => { const k = (r.ob || "") + "|" + (r.fn || ""), g = G.get(k) || {ob: r.ob, fn: r.fn, a: r.d, b: r.d, q: 0}; g.q += Number(r.q) || 1; if (r.d < g.a) g.a = r.d; if (r.d > g.b) g.b = r.d; G.set(k, g); });
+      const L = [...G.values()].sort((x, y) => x.a < y.a ? -1 : 1), q = L.reduce((s, g) => s + g.q, 0);
+      const tm = g => hmS(g.a) + (hmS(g.b) !== hmS(g.a) ? "〜" + hmS(g.b) : "");
+      b.innerHTML = `<table><thead><tr><th>時刻</th><th>エリア</th><th>BIN</th><th>FN SKU</th><th style="text-align:right">個数</th></tr></thead><tbody>` +
+        L.map(g => `<tr><td>${esc(tm(g))}</td><td>${esc(area(g.ob))}</td><td class="bn">${esc(g.ob || "")}</td><td class="bn">${esc(g.fn || "")}</td><td style="text-align:right;font-weight:800">${nf(g.q)}</td></tr>`).join("") +
+        `</tbody></table><div class="nd" style="margin-top:2px">計 ${nf(q)}個・${L.length}か所</div>`;
     } catch (e){ b.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
   }
   // ---- マスタPCの Rodeo 画面に頼む（押したときだけ）。rodeoReq/<PC> に書き、rodeoRes/<PC> の返事を待つ ----
@@ -6965,7 +6971,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-x a.pu{font-weight:800;color:#1d4ed8;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 #pklDrill .tg-x .pb{margin:2px 0 4px 18px;background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:4px 8px}
 #pklDrill .tg-x .pb table{border-collapse:collapse;width:100%;font-size:12px}
-#pklDrill .tg-x .pb th{font-size:10.5px;color:#64748b;text-align:left;font-weight:700;padding:1px 6px 1px 0;border-bottom:1px solid #e5e7eb}
+#pklDrill .tg-x .pb th{font-size:10.5px;color:#64748b;text-align:left;font-weight:700;padding:1px 6px 1px 0;border-bottom:1px solid #e5e7eb;white-space:nowrap}
 #pklDrill .tg-x .pb td{padding:1px 6px 1px 0;white-space:nowrap}
 #pklDrill.wide .dk{width:96vw;max-width:1700px;box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
