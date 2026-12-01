@@ -6646,6 +6646,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   const TCHK = "pkl_tote_chk";
   const getChk = () => { try { return new Set(JSON.parse(localStorage.getItem(TCHK) || "[]")); } catch (e) { return new Set(); } };
   const setChk = s => { try { localStorage.setItem(TCHK, JSON.stringify([...s].slice(-3000))); } catch (e) {} };
+  // Pack待ちのフロアカードに出す「未ピック」（Pick状況と同じ数）：選んでいる CPT で build() を使う
+  function pickFloors(tselKeys){
+    if (!live) return null;
+    const L = cptList(), all = !tselKeys || tselKeys.includes("all");
+    const want = all ? ["all"] : [...new Set(tselKeys.flatMap(k => k === "passed" ? L.filter(x => x.passed).map(x => String(x.t)) : L.some(x => String(x.t) === k) ? [k] : []))];
+    if (!want.length) return {};   // Future だけ等：Pick状況にない CPT
+    const keep = sel.slice(); sel = want;
+    try { return build().F; } catch (e) { return null; } finally { sel = keep; }
+  }
   // CPTの選び分け（ヘッダーのボタン。複数可）：Passed／1st〜7th／Future、["all"]＝全CPT
   let tsel = null;
   function toteGroups(T0){
@@ -6699,10 +6708,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>状態：<em class="st s-i">Pick中</em> <em class="st s-d">Pack待ち</em> <em class="st s-w">Pack中</em>　<b style="color:#1d4ed8">青字</b>のトートは押すと Pick した人を表示</div>`;
     //   並び：Pack中 → Pick中 → Pack待ち、その中は直近CPT順（超過が先）→ 注文数の多い順
     const tKey = o => o.t === null ? Infinity : o.t;
+    const PF = pickFloors(isAll ? null : tsel);
+    const pkLine = f => { if (!PF) return ""; const X = PF[f]; if (!X) return `<span class="pk2"><i>未ピック</i> —</span>`;
+      return `<span class="pk2"><i>未ピック</i><b>${nf(X.od)}</b><em>付与 ${nf(X.as)}・<span class="${X.un ? "un" : ""}">未付与 ${nf(X.un)}</span>・${X.n}人</em></span>`; };
     const cols = fls.map(f => { const L0 = [...by[f].m.values()].sort((a, b) => tKey(a) - tKey(b) || b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
-      return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}" data-ord="${o.ord}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+      return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span>${pkLine(f)}</div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}" data-ord="${o.ord}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
     const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}">${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>` +
       `<span class="tg-sum">合計 <b>${nf(tot)}</b>注文・トート <b>${nf(totT)}</b></span>`;
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
@@ -7009,6 +7021,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-h .f{font-size:30px;font-weight:900;grid-row:1/3;align-self:center;line-height:1}
 #pklDrill .tg-h .n{font-size:26px;font-weight:900;text-align:right;font-variant-numeric:tabular-nums;line-height:1.1}#pklDrill .tg-h .n small{font-size:11px;color:#475569;margin-left:3px}
 #pklDrill .tg-h .tt{font-size:12px;font-weight:800;color:#475569;text-align:right}
+#pklDrill .tg-h .pk2{grid-column:1/3;display:flex;align-items:baseline;gap:6px;margin-top:5px;padding-top:4px;border-top:1px dashed #e2e8f0;font-size:12px;color:#475569;white-space:nowrap;overflow:hidden}
+#pklDrill .tg-h .pk2 i{font-style:normal;font-weight:800;color:#1d4ed8}
+#pklDrill .tg-h .pk2 b{font-size:17px;font-weight:900;color:#0f172a;font-variant-numeric:tabular-nums}
+#pklDrill .tg-h .pk2 em{font-style:normal;font-weight:700;margin-left:auto}
+#pklDrill .tg-h .pk2 .un{color:#dc2626;font-weight:800}
 #pklDrill .tg-col.z .tg-h{opacity:.45}#pklDrill .tg-c .cp{font-style:normal;font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap}#pklDrill .tg-c .cp.red{color:#dc2626;font-weight:800}
 #pklDrill .tg-c .st{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
 #pklDrill .tg-c .st:empty{display:none}
