@@ -6432,7 +6432,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .pi-qc .qc{border:1px solid #cbd5e1;background:#fff;border-radius:99px;padding:1px 10px;font:inherit;font-size:12px;font-weight:800;color:#334155;cursor:pointer}
 #pklDrill .pi-qc .qc.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
 #pklDrill .pi-qc .qc.ov{color:#dc2626}#pklDrill .pi-qc .qc.on.ov{color:#7f1d1d}
-#pklDrill .pi-qc .qc small{font-size:9.5px;margin-left:3px}
+#pklDrill .pi-qc .qc small{font-size:10px;margin-left:4px;background:rgba(15,23,42,.08);border-radius:4px;padding:0 4px}
+#pklDrill .pi-qc .qc.dn{color:#15803d}#pklDrill .pi-qc .qc.dn small{background:#dcfce7}
+#pklDrill .pi-qp .done{background:#16a34a;color:#fff;font-weight:800;border-radius:6px;padding:1px 10px}
 #pklDrill .pi-qp{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px;max-width:520px;font-size:12px}
 #pklDrill .pi-qp[hidden]{display:none}
 #pklDrill .pi-qp > b{color:#b45309;margin-right:4px}
@@ -6510,15 +6512,18 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const mine = Q.map((x, i) => ({i: i + 1, b: x[0], t: x[1], q: x[2]})).filter(x => keyMatch(x.t, key) && (!f || (String(x.b).match(/^P-(\d+)-/i) || [])[1] + "F" === f) && (!a || aIs(String(x.b).replace(/^P-(\d+)-([A-Z]).*$/i, "p$1-$2"), a)));
       const pos = mine.length ? mine.map(x => x.i).slice(0, 6).join("・") + (mine.length > 6 ? "…" : "") : "";
       // CPT ボタン（この人の指示にある CPT の早い順に3つ）。押すとその CPT の分が何番目か・どのビンかを出す
-      const Ts = [...new Set(Q.map(x => minKey(x[1])))].sort((x, y) => x - y).slice(0, 3);
+      // ボタンは Pick状況の上と同じ、これからの CPT の近い順に3つ
+      const Ts = cptList().filter(x => !x.passed).slice(0, 3).map(x => minKey(x.t));
       const nowM = Date.now();
       const qid = "q" + String(u).replace(/[^a-z0-9]/gi, "");
       const panel = tk => { const M = Q.map((x, i) => ({i: i + 1, b: x[0], q: x[2], k: minKey(x[1])})).filter(x => x.k === tk);
+        if (!M.length) return `<div class="pi-qp" data-qp="${tk}"${tk === Ts[0] ? "" : " hidden"}><span class="done">Pick完了</span><span class="nd">（このCPTの指示は残っていません）</span></div>`;
         return `<div class="pi-qp" data-qp="${tk}"${tk === Ts[0] ? "" : " hidden"}><b>${M[0].i === 1 ? "次" : `あと ${M[0].i - 1}件の後`}</b>` +
           M.slice(0, 12).map(x => `<span class="qb"><i>${x.i}</i>${esc(short(x.b))}${x.q > 1 ? `<small>×${x.q}</small>` : ""}</span>`).join("") + (M.length > 12 ? `<span class="nd">ほか${M.length - 12}件</span>` : "") + `</div>`; };
       return `<div class="pi-q"><span>次</span>${Q.slice(0, 3).map((x, k) => `<em${mine.some(m => m.i === k + 1) ? ' class="me"' : ""}>${esc(short(x[0]))}</em>`).join("›")}</div>` +
         `<div class="pi-qc" id="${qid}">${Ts.map((tk, k) => { const ms = tk * 60000, ov = !tk || ms < nowM;
-          return `<button type="button" class="qc${k === 0 ? " on" : ""}${ov ? " ov" : ""}" data-qc="${tk}">${tk ? hm(ms) : "超過"}${ov && tk ? "<small>超過</small>" : ""}</button>`; }).join("")}</div>` +
+          const n = Q.filter(x => minKey(x[1]) === tk).reduce((s, x) => s + (Number(x[2]) || 0), 0);
+          return `<button type="button" class="qc${k === 0 ? " on" : ""}${ov ? " ov" : ""}${n ? "" : " dn"}" data-qc="${tk}">${tk ? hm(ms) : "超過"}<small>${n ? n : "完了"}</small></button>`; }).join("")}</div>` +
         Ts.map(panel).join("");
     };
     const row = (u, q, areas) => {
