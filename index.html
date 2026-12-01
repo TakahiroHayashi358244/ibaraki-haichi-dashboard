@@ -6280,7 +6280,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${!x.passed && x.t - Date.now() < 12 * 3600000 ? `<small>${leftTxt(x.t)}</small>` : ""}</span>`).join("")}` +
       `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
-      `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動（翌日分の自動反映の前後${QUIET_MIN}分は止める${quietNow() ? "・今は停止中" : ""}）／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
+      `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動（Pack は毎時${PACK_MIN}分に確認。翌日分の自動反映の前後${QUIET_MIN}分は止める${quietNow() ? "・今は停止中" : ""}）／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
       `<div class="clk">${hm(Date.now())}</div><button class="x" title="閉じる" id="pklX">×</button>`;
     hd.querySelectorAll(".chip").forEach(c => c.onclick = () => {
       const k = c.dataset.c;
@@ -6901,6 +6901,48 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     // 1日以上前の記録は消す
     Object.entries(done).forEach(([u, m]) => { if (now - Number(String(m).split("|")[0]) > 86400000){ delete done[u]; r.remove(r.rRef("pickAuto/done/" + u)).catch(() => {}); } });
     if (moved.length){ render(); if (typeof X_toast === "function") X_toast(`ピックの場所に合わせて配置を移しました：${moved.join("・")}`); paint(); }
+    packTick().catch(e => console.warn("[自動(パック)]", e));
+  }
+  /* ---------- Pack の自動修正（1時間に1回・毎時10分） ----------
+     到着したトート（AtDestination）を FC リサーチで確認し、直近30分に Pack した人と、そのトートのフロアを出す
+     ・名簿と一致した人：そのフロアの Pack にいなければ移す（すでにそのフロアの Pack 系にいればそのまま）
+     ・名簿と一致しない人：何もしない
+     ・自動修正の ON/OFF・担当PC・5:00前後の停止は Pick と同じ */
+  const PACK_TAG = "自動(パック)", PACK_LOC = "OUT|Pack", PACK_MIN = 10, PACK_TO = 25;
+  let packBusy = false, packLast = "";
+  async function packTick(force){
+    const r = R(); if (!r || packBusy) return;
+    const d = new Date(), mi = d.getMinutes(); if (!force && (mi < PACK_MIN || mi >= PACK_TO)) return;
+    const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}`;
+    if (packLast === key) return;
+    packBusy = true;
+    try {
+      const last = await once("packAuto/last"); if (last === key && !force){ packLast = key; return; }
+      await r.set(r.rRef("packAuto/last"), key); packLast = key;
+      await ensure(["rodeoTotes"], true);
+      const T0 = (rtotes && rtotes.items) || [], T = (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x));
+      const tf = {}; T.forEach(x => { if (String(x[6] || "") === "D") tf[String(x[1])] = x[2] || ((String(x[1]).match(/tsX(\d)F/i) || [])[1] ? String(x[1]).match(/tsX(\d)F/i)[1] + "F" : ""); });
+      const ids = Object.keys(tf).slice(0, 80);
+      if (!ids.length){ await r.set(r.rRef("packAuto/result"), {at: Date.now(), key, totes: 0, packers: 0, moved: []}); return; }
+      const H = await fcrOf(ids), now = Date.now(), packers = {};
+      ids.forEach(id => {
+        const rows = H[fKey(id)] || [], ins = rows.filter(x => x.nb === id && x.ob !== id).map(x => x.d).sort(), lastIn = ins.length ? ins[ins.length - 1] : "";
+        rows.filter(x => x.ob === id && x.nb !== id && x.d > lastIn).forEach(x => { const ms = jstMs(x.d); if (!ms || now - ms > PACK_NOW_MIN * 60000) return;
+          const P = packers[x.u]; if (!P || ms > P.at) packers[x.u] = {u: x.u, f: tf[id], at: ms, tote: id}; });
+      });
+      rebuild();
+      const moved = [], skipped = [];
+      Object.values(packers).forEach(P => {
+        if (!P.f) return;
+        const p = personOf(P.u); if (!p){ skipped.push(P.u); return; }          // 名簿と一致しない → 何もしない
+        if (floorOf(p) === P.f && /pack/i.test(String(locOf(p)))) return;       // すでにそのフロアの Pack 系 → そのまま
+        X_record(X_snap([p]), `${PACK_TAG}：${displayName(p)}：${X_place(floorOf(p), locOf(p))} → ${X_place(P.f, PACK_LOC)}（${P.f}で${hm(P.at)}にPack・${P.tote}）`);
+        X_movePeople([p], P.f, PACK_LOC);
+        moved.push(displayName(p));
+      });
+      await r.set(r.rRef("packAuto/result"), {at: Date.now(), key, totes: ids.length, packers: Object.keys(packers).length, moved, skipped});
+      if (moved.length){ render(); if (typeof X_toast === "function") X_toast(`Pack の場所に合わせて配置を移しました：${moved.join("・")}`); paint(); }
+    } finally { packBusy = false; }
   }
 
   /* ---------- 起動 ---------- */
@@ -6916,7 +6958,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     setTimeout(tick, 15000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
-  return {open, close, paint, drill, pickPeople, _build:build, _tick:tick, _set:(l, a) => { if (l !== undefined) live = l; if (a) { auto = a; } paint(); }};
+  return {open, close, paint, drill, pickPeople, _build:build, _tick:tick, _pack:() => packTick(true), _set:(l, a) => { if (l !== undefined) live = l; if (a) { auto = a; } paint(); }};
 })();
 </script>
 
