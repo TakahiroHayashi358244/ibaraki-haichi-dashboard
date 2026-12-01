@@ -6309,7 +6309,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const holder = lease && Date.now() - lease.at < LEASE_MS ? (lease.pc === X_PC ? "このPC" : "PC " + lease.pc) : "なし";
     hd.innerHTML =
       `<h2>直近CPTのピック状況</h2>` +
-      `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${!x.passed && x.t - Date.now() < 12 * 3600000 ? `<small>${leftTxt(x.t)}</small>` : ""}</span>`).join("")}` +
+      `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}</span>`).join("")}` +
       `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span>` +
       `<button class="go" id="pklGoPack" title="Pack待ち（Pick済み・未Pack）のトート一覧へ">Pack待ち ›</button>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
@@ -6529,7 +6529,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   // Pick Area の比較はゾーン単位（p4-q と p4-q_air などを同じに扱う）。マスの数（ゾーンで数えている）とそろえる
   const aKey = v => { const m = String(v || "").match(/p(\d+)\s*-\s*([a-z])/i); return m ? ("p" + m[1] + "-" + m[2]).toLowerCase() : String(v || "").toLowerCase(); };
   const aIs = (v, a) => !a || aKey(v) === aKey(a);
-  function binsFor(f, key, a){
+  function binsFor(f, key, a, all){
     if (!rbins || !rbins.items) return null;
     const inSc = {};
     ((live && live.scb) || []).forEach(x => { const k = x.b + "|" + minKey(x.t); inSc[k] = (inSc[k] || 0) + (x.q || 0); });
@@ -6545,8 +6545,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       o.n += Number(q) || 0; o.cls = Math.max(o.cls, Number(cls) || 0);
       if (arr.length > 6) o.items.push({q: Number(q) || 0, pp, sid: arr[6], sidH: arr[7], fn: arr[8], fnH: arr[9], ex: arr[10], binH: arr[11], pri: arr[12], wp: arr[13], dw: arr[14], bin, cls: Number(cls) || 0});
     });
-    return Object.values(m).map(o => { const as = Math.min(o.n, inSc[o.bin + "|" + minKey(o.t)] || 0); return Object.assign(o, {as, un:o.n - as}); })
-      .filter(o => o.un > 0).sort((x, y) => (x.cls === 2) - (y.cls === 2) || String(x.bin).localeCompare(String(y.bin)));
+    const scAll = (live && live.sc) || [];
+    return Object.values(m).map(o => { const as = Math.min(o.n, inSc[o.bin + "|" + minKey(o.t)] || 0);
+        // 付与されている人：同じゾーン・同じ CPT の指示がスキャナーに入っている人（ビン単位では分からないので候補）
+        const who = as ? [...new Set(scAll.filter(r => r.f === o.f && aKey(r.a) === aKey(o.area) && minKey(r.t) === minKey(o.t)).map(r => r.u))] : [];
+        return Object.assign(o, {as, un:o.n - as, who}); })
+      .filter(o => all || o.un > 0).sort((x, y) => (x.cls === 2) - (y.cls === 2) || (y.un > 0) - (x.un > 0) || String(x.bin).localeCompare(String(y.bin)));
   }
   // Rodeo の商品リストと同じ並び・同じリンクで、未付与のビンの商品を出す
   const RODEO = "https://rodeo.fe.aftx.amazonoperations.app";
@@ -6555,16 +6559,18 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   // 未付与の商品：常には送らず、押したときだけマスタPCの Rodeo 画面に読んでもらう（rodeoReq → rodeoRes）
   let itemReq = null, itemOff = null, itemTimer = null;
   const myPc = (() => { try { let v = localStorage.getItem("pkl_pc"); if (!v){ v = Math.random().toString(36).slice(2, 10); localStorage.setItem("pkl_pc", v); } return v; } catch (e) { return "pc" + Date.now(); } })();
-  function itemTable(B){
-    const U = B.filter(b => b.un > 0);
-    itemReq = U.length ? {bins: U.map(b => b.bin), ts: [...new Set(U.map(b => Number(b.t) || 0))], n: U.length} : null;
+  function itemTable(B, all){
+    const U = all ? B.slice() : B.filter(b => b.un > 0);
+    const st = {}; U.forEach(b => { st[String(b.bin).toUpperCase()] = b.as && !b.un ? "付与済み" : b.as ? "一部付与" : "未付与"; });
+    itemReq = U.length ? {bins: U.map(b => b.bin), ts: [...new Set(U.map(b => Number(b.t) || 0))], n: U.length, st} : null;
     if (!itemReq) return "";
-    return `<h4 id="pkItems">未付与の商品（Rodeo の商品リスト）</h4><div id="pkItemsBody"><button type="button" class="pk-load" data-load>Rodeo から商品を読み込む（${U.length}ビン）</button><span class="note" style="margin-left:8px">未付与のカードを押しても読み込みます</span></div>`;
+    return `<h4 id="pkItems">${all ? "このCPTの残りの商品" : "未付与の商品"}（Rodeo の商品リスト）</h4><div id="pkItemsBody"><button type="button" class="pk-load" data-load>Rodeo から商品を読み込む（${U.length}ビン）</button><span class="note" style="margin-left:8px">未付与のカードを押しても読み込みます</span></div>`;
   }
   function itemRows(L){
     if (!L.length) return `<div class="note">該当する商品が Rodeo の商品リストに見つかりませんでした（すでにピックされた可能性があります）。</div>`;
-    return `<table><thead><tr><th>発送ID</th><th>FN SKU</th><th>発送予定日</th><th>スキャン可能なID</th><th>Process Path</th><th>Pick Priority</th><th style="text-align:right">数量</th><th>Work Pool</th><th>Dwell Time</th></tr></thead><tbody>` +
-      L.map(x => `<tr${/NonPickable/i.test(x.wp) ? ' class="off"' : ""}><td class="c">${rlink(x.sidHref, x.sid)}</td><td class="c">${rlink(x.fnHref, x.fn)}</td><td class="c">${esc(x.ex)}</td><td class="c" style="font-weight:700">${rlink(x.idHref, x.id)}</td><td class="c">${esc(x.pp)}</td><td>${esc(x.pri)}</td><td class="q">${nf(x.q)}</td><td class="c" style="font-size:11px">${esc(x.wp)}</td><td style="${dwCls(x.dw)}">${esc(x.dw)}</td></tr>`).join("") +
+    const st = (itemReq && itemReq.st) || {}, hasSt = Object.keys(st).length > 0;
+    return `<table><thead><tr>${hasSt ? "<th>状態</th>" : ""}<th>発送ID</th><th>FN SKU</th><th>発送予定日</th><th>スキャン可能なID</th><th>Process Path</th><th>Pick Priority</th><th style="text-align:right">数量</th><th>Work Pool</th><th>Dwell Time</th></tr></thead><tbody>` +
+      L.map(x => { const k = st[String(x.id || "").toUpperCase()] || ""; return `<tr${/NonPickable/i.test(x.wp) ? ' class="off"' : ""}>${hasSt ? `<td>${k ? `<span class="tag" style="${/未/.test(k) ? "background:#fee2e2;color:#b91c1c" : "background:#ccfbf1;color:#115e59"}">${k}</span>` : ""}</td>` : ""}<td class="c">${rlink(x.sidHref, x.sid)}</td><td class="c">${rlink(x.fnHref, x.fn)}</td><td class="c">${esc(x.ex)}</td><td class="c" style="font-weight:700">${rlink(x.idHref, x.id)}</td><td class="c">${esc(x.pp)}</td><td>${esc(x.pri)}</td><td class="q">${nf(x.q)}</td><td class="c" style="font-size:11px">${esc(x.wp)}</td><td style="${dwCls(x.dw)}">${esc(x.dw)}</td></tr>`; }).join("") +
       `</tbody></table>`;
   }
   function loadItems(){
@@ -6604,7 +6610,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       });
     });
     rows.sort((x, y) => y.un - x.un || y.n - x.n);
-    const B = binsFor(f, key, a);
+    const B = binsFor(f, key, a, !!a);   // マスを押したときは付与済みのビンも出す（このCPTの残り＝未Pick の全部）
     const names = L => L.map(([u, p]) => `${esc(jpName(u, p))}<span class="c" style="color:#64748b">（${esc(p.c || "-")}）</span>`).join("、");
     let h = `<div id="pkUn"${unHide ? " hidden" : ""}><h4>未付与の内訳（Pick Area ごと）</h4>`;
     if (!rows.length) return h + `<div class="note">内訳がありません。</div></div>`;
@@ -6612,9 +6618,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       rows.map(r => `<tr>${f ? "" : `<td>${r.f}</td>`}<td class="c" style="font-weight:700">${esc(r.ar)}</td><td class="q">${nf(r.n)}</td><td class="q" style="color:#0f766e">${nf(r.as)}</td><td class="q" style="color:${r.un ? "#dc2626" : "#94a3b8"}">${nf(r.un)}</td>` +
         `<td>${r.inArea.length ? names(r.inArea) : `<span class="tag">いない</span>${r.onFloor ? `<span style="font-size:11px;color:#64748b">　${r.f}でピック中 ${r.onFloor}人</span>` : ""}`}</td><td>${r.inZone.length ? names(r.inZone) : "-"}</td>${B && !a ? (() => { const L = B.filter(b => String(b.area).toLowerCase() === r.ar.toLowerCase() && b.f === r.f); return `<td class="c" title="${esc(L.map(b => b.bin + " " + b.un).join("\n"))}">${L.slice(0, 3).map(b => esc(b.bin)).join("<br>")}${L.length > 3 ? `<br><span style="color:#64748b">ほか ${L.length - 3}ビン</span>` : L.length ? "" : "-"}</td>`; })() : ""}</tr>`).join("") +
       `</tbody></table>` +
-      (B && a ? (B.length ? `<h4>未付与のビン（${B.filter(b => b.cls !== 2).length}ビン・${nf(B.filter(b => b.cls !== 2).reduce((s, b) => s + b.un, 0))}個${B.some(b => b.cls === 2) ? `／NonPick ${nf(B.filter(b => b.cls === 2).reduce((s, b) => s + b.un, 0))}個` : ""}）</h4><table><thead><tr><th>ビン</th><th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>区分</th><th>Process Path</th></tr></thead><tbody>` +
-        B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${rlink(b.items[0] && b.items[0].binH, b.bin)}</td><td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:#dc2626">${nf(b.un)}</td><td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") + `</tbody></table>` + itemTable(B)
-        : `<div class="note">未付与のビンはありません。</div>`) : "") +
+      (B && a ? (B.length ? (() => { const P0 = B.filter(b => b.cls !== 2), sum = k => nf(P0.reduce((s, b) => s + b[k], 0)), np = B.filter(b => b.cls === 2);
+          const multi = new Set(B.map(b => minKey(b.t))).size > 1;
+          return `<h4>このCPTの残りのビン（まだ Pick されていない分：${P0.length}ビン・${sum("n")}個／付与済み ${sum("as")}・未付与 ${sum("un")}${np.length ? `／NonPick ${nf(np.reduce((s, b) => s + b.un, 0))}個` : ""}）</h4>` +
+          `<table><thead><tr><th>ビン</th>${multi ? "<th>CPT</th>" : ""}<th style="text-align:right">残り</th><th style="text-align:right">付与済み</th><th style="text-align:right">未付与</th><th>状態</th><th>区分</th><th>Process Path</th></tr></thead><tbody>` +
+          B.map(b => `<tr${b.cls === 2 ? ' class="off"' : ""}><td class="c" style="font-weight:700">${rlink(b.items[0] && b.items[0].binH, b.bin)}</td>${multi ? `<td>${b.t ? esc(hm(b.t)) : "超過"}</td>` : ""}<td class="q">${nf(b.n)}</td><td class="q" style="color:#0f766e">${nf(b.as)}</td><td class="q" style="color:${b.un ? "#dc2626" : "#94a3b8"}">${nf(b.un)}</td>` +
+            `<td>${b.as ? `<span class="tag" style="background:#ccfbf1;color:#115e59">付与済み</span> ${b.who.map(u => esc(jpName(u, {n: u}))).join("・")}` : ""}${b.un && b.cls !== 2 ? ` <span class="tag" style="background:#fee2e2;color:#b91c1c">未付与</span>` : ""}</td>` +
+            `<td>${CLS[b.cls] ? `<span class="tag${b.cls === 2 ? " gray" : ""}">${CLS[b.cls]}</span>` : ""}</td><td class="c">${esc(b.pp)}</td></tr>`).join("") +
+          `</tbody></table><div class="note">この表にあるのは、まだ Pick されていない商品です（Rodeo の残り）。Pick されると Rodeo から消えて、この表から外れます（Pick済みは「Pack待ち」のトートへ）。</div>` + itemTable(B, true); })()
+        : `<div class="note">このCPTの残りのビンはありません（全部 Pick 済み）。</div>`) : "") +
       (!B ? `<div class="note">ビンの一覧は、Rodeo の進捗管理シート送信（sheetsync-15）が動くと出ます。</div>` : "") +
       `</div>`;
     return h;
