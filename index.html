@@ -6658,7 +6658,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const ts = Gs.flatMap(g => g.ts), label = isAll ? "全CPT" : Gs.map(g => g.label).join("・"), v = 0;
     const T = (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(Number(x[0]) || 0, ts));
     const tot = T.reduce((s, x) => s + (Number(x[3]) || 1), 0), totT = new Set(T.map(x => String(x[1]))).size;
-    const show = popup(`Pack待ち（Pick済み・未Pack）`);
+    const show = popup(`Pack待ち`);
     const el = document.getElementById("pklDrill"); if (el) el.classList.add("wide");
     const FL = ["6F", "5F", "4F", "3F", "2F"], by = {};
     T.forEach(x => { const f = x[2] || "?", id = String(x[1]); const F = by[f] || (by[f] = {n: 0, m: new Map()}); const q = Number(x[3]) || 1; F.n += q;
@@ -6695,6 +6695,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
     { const h3 = box.querySelector(".dh h3"); if (h3) h3.insertAdjacentHTML("afterend", chips);
+      const sb = box.querySelector(".dh .sub"); if (sb) sb.textContent = sb.textContent.replace(/^残り：/, "").replace(/\s*取得/, "");
       box.querySelectorAll("[data-tc]").forEach(c => c.onclick = () => { const k = c.dataset.tc;
         if (k === "all") tsel = ["all"];
         else { tsel = tsel.filter(x => x !== "all"); tsel = tsel.includes(k) ? tsel.filter(x => x !== k) : tsel.concat(k); }
@@ -6897,13 +6898,17 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .dh button.tg-go{color:#fff !important;font-size:13px !important;line-height:1.4 !important;width:auto !important;height:auto !important;flex:none;background:#1d4ed8;border:none;border-radius:6px;padding:4px 12px;font:inherit;font-weight:800;cursor:pointer;margin-left:auto}
 #pklDrill .dh button.tg-go:hover{background:#1e40af}
 #pklDrill .dh button.tg-go + button.tg-rf{margin-left:8px}
-#pklDrill .tg-chips{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
-#pklDrill .tg-chip{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 11px;font-size:13px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
+#pklDrill .dh:has(.tg-chips){flex-wrap:nowrap;gap:12px}
+#pklDrill .dh:has(.tg-chips) h3{white-space:nowrap;flex:none}
+#pklDrill .dh:has(.tg-chips) .sub{white-space:nowrap;flex:none}
+#pklDrill .tg-chips{display:flex;gap:4px;flex-wrap:nowrap;align-items:center;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+#pklDrill .tg-chips::-webkit-scrollbar{display:none}
+#pklDrill .tg-chip{flex:none;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
 #pklDrill .tg-chip:hover{border-color:#2563eb}
 #pklDrill .tg-chip.past{color:#dc2626}
 #pklDrill .tg-chip.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
-#pklDrill .tg-chip.all{margin-left:6px}
-#pklDrill .tg-sum{font-size:15px;font-weight:700;color:#334155;white-space:nowrap}#pklDrill .tg-sum b{font-size:18px}
+#pklDrill .tg-chip.all{margin-left:4px}
+#pklDrill .tg-sum{flex:none;font-size:13px;font-weight:700;color:#334155;white-space:nowrap;padding-left:12px;border-left:1px solid #e5e7eb}#pklDrill .tg-sum b{font-size:18px;margin:0 2px}
 #pklDrill .tg-f{background:#f0fdf4;border-color:#bbf7d0}
 #pklDrill .tg-x .st{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px}
 #pklDrill .tg-x .fh{font-size:11px;font-weight:800;color:#15803d}
