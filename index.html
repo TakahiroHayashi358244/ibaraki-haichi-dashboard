@@ -6189,6 +6189,17 @@ window.PKL = (function(){
       n: act.length, mis: act.filter(p => info(p.u).mis === "diff").length};
   }
 
+  // 盤面（数字のカード＋ロケのマス＋説明）を画面の高さ・幅に収める。小さい画面では全体を縮める（55%まで）
+  function fitBoard(bd){
+    const w = bd && bd.querySelector(".fitw"); if (!w) return;
+    w.style.zoom = "";
+    const cs = getComputedStyle(bd), ah = bd.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, aw = bd.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const r = Math.min(1, ah / Math.max(1, w.scrollHeight), aw / Math.max(1, w.scrollWidth));
+    if (r < 0.99) w.style.zoom = String(Math.max(0.55, Math.floor(r * 100) / 100));
+  }
+  let fitT = 0;
+  window.addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(() => { const bd = document.getElementById("pklBd"); if (bd && document.getElementById("pklModal").classList.contains("open")) fitBoard(bd); }, 150); });
+
   /* ---------- 画面 ---------- */
   function css(){
     if (document.getElementById("pklCss")) return;
@@ -6319,7 +6330,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 
     if (!live){ bd.innerHTML = `<div class="msg">Picking Console からのデータを待っています。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div>`; return; }
     const lbl = B.cpt ? B.cpt.map(x => x.label).join("・") + " のオーダー" : "全CPTのオーダー";
-    let h = `<div class="kpis">
+    let h = `<div class="fitw"><div class="kpis">
       <div class="k"><span>${esc(lbl)}</span><b>${nf(B.od)}</b></div>
       <div class="k kp"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
       <div class="k${B.un ? " ng" : ""}"><span>未付与</span><b>${nf(B.un)}</b></div>
@@ -6357,9 +6368,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       `<span><i class="p away" style="--pc:#2563eb">名前 2</i>付与あり・今は別ロケ</span>` +
       `<span><i class="p stop" style="--pc:#2563eb">名前 1</i>停止中</span>` +
       `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>棒＝付与済み（青緑）／未付与（赤）</span></div></div>`;
+    h += `</div>`;   // .fitw（ここまでを画面に収める）
     const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
     h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
-    const st = bd.scrollTop; bd.innerHTML = h; bd.scrollTop = st;
+    const st = bd.scrollTop; bd.innerHTML = h; fitBoard(bd); bd.scrollTop = st;
     bd.querySelectorAll("[data-cell]").forEach(c => c.onclick = () => { const [f, k, a, lb, v] = c.dataset.cell.split("|"); drill(f, k, a, lb, Number(v) || 0); });
   }
   const leftTxt = t => { const m = Math.max(0, Math.round((t - Date.now()) / 60000)); return "あと" + (m >= 60 ? Math.floor(m / 60) + "時間" + (m % 60 ? (m % 60) + "分" : "") : m + "分"); };
