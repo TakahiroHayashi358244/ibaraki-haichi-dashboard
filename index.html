@@ -6401,6 +6401,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .pi-c{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}
 #pklDrill .pi-c b{font-size:14px}
 #pklDrill .pi-c.ov{background:#fee2e2;border-color:#fecaca;color:#991b1b}
+#pklDrill .pi-g{display:flex;align-items:center;gap:8px;min-width:300px}
+#pklDrill .pi-g .pi-n{min-width:0;margin-right:0}#pklDrill .pi-n small{font-size:15px;color:#64748b;font-weight:800;margin-left:1px}
+#pklDrill .pi-bar{flex:1;height:12px;background:#e2e8f0;border-radius:6px;overflow:hidden;min-width:120px}
+#pklDrill .pi-bar i{display:block;height:100%;background:#1d4ed8;border-radius:6px}
+#pklDrill .pi-pc{font-size:14px;font-weight:900;color:#1d4ed8;min-width:40px;text-align:right}
+#pklDrill .pi-s{font-size:11.5px;color:#475569;margin:2px 0 3px}#pklDrill .pi-s b{color:#0f172a}
 #pklDrill .dh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #e5e7eb;position:sticky;top:0;background:#fff}
 #pklDrill .dh h3{margin:0;font-size:17px}
 #pklDrill .dh .sub{font-size:12px;color:#64748b}
@@ -6451,6 +6457,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       R0.forEach(r => { const k = (r.t && r.t >= now ? hm(r.t) : "超過") + " " + String(r.a || "").replace(/^p\d+-/i, "").toUpperCase(); by[k] = (by[k] || 0) + (r.q || 0); });
       const bd = Object.entries(by).sort((x, y) => x[0] < y[0] ? -1 : 1).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・");
       const chips = Object.entries(by).sort((x, y) => x[0] < y[0] ? -1 : 1).map(([k, n]) => `<span class="pi-c${/^超過/.test(k) ? " ov" : ""}">${esc(k)} <b>${nf(n)}</b></span>`).join("");
+      // Pick の進み（Picking Console Sync v1.3 以降）：今の指示のうち何個 Pick したか
+      const G = live && live.pg && live.pg[u];
+      if (G && G.t){ const d = Math.min(G.d, G.t), pc = Math.round(d / G.t * 100);
+        return `<td class="pi" title="${esc(bd)}"><div class="pi-g"><span class="pi-n">${nf(d)}<small>/${nf(G.t)}</small></span><span class="pi-bar"><i style="width:${pc}%"></i></span><span class="pi-pc">${pc}%</span></div>` +
+          `<div class="pi-s">残り <b>${nf(tq)}</b>　${G.s ? hm(G.s) + "〜" : ""}</div><span class="pi-cs">${chips}</span></td>`; }
       return `<td class="pi" title="${esc(bd)}"><span class="pi-n">${nf(tq)}</span><span class="pi-cs">${chips}</span></td>`; };
     const row = (u, q, areas) => {
       const p = pk[u] || {}, per = personOf(u), off = !p.a;
@@ -6465,11 +6476,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     };
     h += `<h4>付与されている人（このピックがスキャナーに入っている人）</h4>`;
     h += asg.length
-      ? `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　CPT・エリア別</small></th><th style="text-align:right;color:#64748b">うち この分</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
+      ? `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示・残りのCPT・エリア別</small></th><th style="text-align:right;color:#64748b">うち この分</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
       : `<div class="note">まだ誰にも付与されていません。</div>`;
     if (here.length){
       h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}で今ピックしている人（この残りの付与はなし）</h4>`;
-      h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　CPT・エリア別</small></th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
+      h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示・残りのCPT・エリア別</small></th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
     }
     // 付与されている人を上に、未付与の内訳はその下
     h += unBlock(f, key, a, sc, pk);
