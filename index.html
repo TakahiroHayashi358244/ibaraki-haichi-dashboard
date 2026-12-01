@@ -5446,6 +5446,12 @@ window.ODR = (function(){
         cell(np, "np", g, "b", Math.max(0, np - nn)) + `<td style="font-weight:800;color:#0e7490">${nf(pk + mp)}</td>` + cell(pk, "pip", g, "b") + cell(mp, "mp", g, "t") +
         `<td class="bar">${two("Pick済み", pkDone, "#0e7490")}${two("Pack済み", mp, "#be185d")}</td></tr>`;
     });
+    // 合計（全CPT）。Pack待ち・Pack済みは押すと全CPT分の一覧
+    { const all = {label: "合計", key: "all", xs: groups.flatMap(g => g.xs)};
+      const np = sum(all.xs, "np"), pk = all.xs.reduce((s, x) => s + pkOf(x), 0), mp = sum(all.xs, "mp") + sum(all.xs, "mpv"), tot = np + pk + mp;
+      if (tot){ const two = (lb, done, col) => { const pc = Math.round(done / tot * 100); return `<div class="od-f2" title="${lb} ${nf(done)}／総数 ${nf(tot)}（${pc}%）"><span>${lb}</span><s><i style="width:${(done / tot * 100).toFixed(1)}%;background:${col}"></i></s><b>${pc}%</b></div>`; };
+        h += `<tr class="od-tot" style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8"><td>合計</td><td>${nf(np)}</td><td style="color:#0e7490">${nf(pk + mp)}</td>` + cell(pk, "pip", all, "b") + cell(mp, "mp", all, "t") +
+          `<td class="bar">${two("Pick済み", pk + mp, "#0e7490")}${two("Pack済み", mp, "#be185d")}</td></tr>`; } }
     return h + `</tbody></table><div class="od-note">・Rodeo の表の数（30秒ごと）。オーダー＝PickingNotYetPicked、Pick済み＝ピックが終わった分（Pack待ち＋Pack済み）、Pack待ち＝PickingPicked（Pick済みで未Pack）、Pack済み＝ManifestPending。棒は総数（オーダー＋Pick済み＋Pack済み）に対する割合で、Pick の棒は Pack済みも含めた「ピックが終わった分」です。<br>・オーダーを押すと付与先・未付与、Pack待ちを押すとフロアごとのトート（注文数・Dwell）、Pack済みを押すとパッケージの一覧（Pack・Pick した人を FC リサーチで調べられる）を表示します。</div></div>`;
   }
   // 残り個数のセルを押すと、ピックの付与先（Picking Console 連携・PKL）を開く（2026-11-30）
@@ -6675,6 +6681,18 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   const byPerson = L => { const g = {}; L.forEach(r => { const o = g[r.u] || (g[r.u] = {u: r.u, n: 0, a: r.d, b: r.d}); o.n += r.q || 1; if (r.d < o.a) o.a = r.d; if (r.d > o.b) o.b = r.d; }); return Object.values(g).sort((a, b) => a.a < b.a ? -1 : 1); };
   const jstMs = d => { const t = Date.parse(String(d || "").replace(" ", "T") + "+09:00"); return isNaN(t) ? 0 : t; };
+  // Pack中のカードを各フロアの上へ（並びはそのまま、番号を振り直す。開いている詳細も一緒に移す）
+  function packTop(box){
+    box.querySelectorAll(".tg-col").forEach(col => {
+      const cs = [...col.querySelectorAll(":scope > .tg-c")];
+      const grp = c => { const g = [c]; let n = c.nextElementSibling; while (n && n.classList.contains("tg-x")) { g.push(n); n = n.nextElementSibling; } return g; };
+      const isW = c => !!c.querySelector(".st.s-w");
+      const ord = cs.filter(isW).concat(cs.filter(c => !isW(c)));
+      const gs = ord.map(grp);
+      gs.forEach(g => g.forEach(e => col.appendChild(e)));
+      ord.forEach((c, k) => { const no = c.querySelector(".no"); if (no) no.textContent = k + 1; });
+    });
+  }
   async function packStatus(box, L){
     const now = box.querySelector("#pkNow");
     if (!L.length){ if (now) now.innerHTML = `<b>今 Pack している人</b><span class="nd">到着したトートはありません</span>`; return; }
@@ -6691,6 +6709,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       if (tag){ tag.className = "st s-w"; tag.textContent = "Pack中"; tag.title = `${jpName(last.u, {n: ""}) || last.u}（${last.u}）　最後に Pack ${hmS(last.d)}（${outs.reduce((s, r) => s + (r.q || 1), 0)}個済み）`; }
       if (recent){ const k = last.u, P = packers[k] || (packers[k] = {u: k, totes: [], f: o.f, at: ms}); P.totes.push(o.id); if (ms > P.at) { P.at = ms; P.f = o.f; } }
     });
+    packTop(box);
     if (!now) return;
     const list = Object.values(packers).sort((a, b) => String(a.f).localeCompare(String(b.f)) * -1 || b.at - a.at);
     now.innerHTML = `<b>今 Pack している人</b>` + (list.length ? list.map(P =>
