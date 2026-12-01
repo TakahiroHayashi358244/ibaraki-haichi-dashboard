@@ -6673,7 +6673,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     FL.forEach(f => { if (!by[f]) by[f] = {n: 0, m: new Map()}; });
     const fls = FL.concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
-    const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">確認中…</span></div>`;
+    const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">データ収集中…</span></div>`;
     // 状態は3つだけ：Pick中（InProgress）／Pack待ち（InTransit・AtDestination）／Pack中（到着したトートで、今の中身の Pack が始まっている）
     const stTag = o => o.st === "I" ? `<em class="st s-i">Pick中</em>` : `<em class="st s-d" data-st="${esc(o.id)}">Pack待ち</em>`;
     const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>状態：<em class="st s-i">Pick中</em> <em class="st s-d">Pack待ち</em> <em class="st s-w">Pack中</em>　<b style="color:#1d4ed8">青字</b>のトートは押すと Pick した人を表示</div>`;
@@ -6739,8 +6739,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const now = box.querySelector("#pkNow");
     if (!L.length){ if (now) now.innerHTML = `<b>今 Pack している人</b><span class="nd">到着したトートはありません</span>`; return; }
     const ids = L.map(o => o.id), c0 = fcrCached(ids);
-    if (Object.keys(c0).length) packDraw(box, L, c0, "");   // 前回読んだ分ですぐ表示
-    try { await fcrOf(ids, {onPart: (H, d, n) => packDraw(box, L, H, d < n ? `更新中 ${d}/${n}` : "")}); }
+    packDraw(box, L, c0, "データ収集中…");   // 前回読んだ分ですぐ表示
+    try { await fcrOf(ids, {onPart: (H, d, n) => packDraw(box, L, H, d < n ? `データ収集中… ${d}/${n}` : "")}); }
     catch (e){ if (now) now.insertAdjacentHTML("beforeend", `<span class="nd" style="color:#dc2626">${esc(e.message || e)}</span>`); return; }
     packDraw(box, L, fcrCached(ids), "");
   }
@@ -6761,7 +6761,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const list = Object.values(packers).sort((a, b) => String(a.f).localeCompare(String(b.f)) * -1 || b.at - a.at);
     now.innerHTML = `<b>今 Pack している人</b>` + (list.length ? list.map(P =>
       `<span class="pkr" title="${esc(P.totes.join("・"))}"><b>${esc(P.f)}</b> ${esc(jpName(P.u, {n: ""}) || P.u)} ${hm(P.at)}</span>`
-    ).join("") : `<span class="nd">いません</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : "");
+    ).join("") : note ? "" : `<span class="nd">いません</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : "");
   }
   // toteLog の1件（トートごと・5分キャッシュ）
   const toteCache = {};
