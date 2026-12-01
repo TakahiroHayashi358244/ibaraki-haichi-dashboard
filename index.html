@@ -6724,8 +6724,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const shown = new Set(fls.flatMap(f => [...by[f].m.keys()]));
     const all = [...allM.values()].sort((a, b) => (shown.has(b.id) ? 1 : 0) - (shown.has(a.id) ? 1 : 0)), hasSt = all.some(o => o.st);
     // 表示中のトートは全部確認（ほかの CPT の商品を Pack 中でも Pack中 と出す。Rodeo で Pick中・移動中のままでも Pack が始まっていることがある）
-    //   表示していないトートは到着分（AtDestination）だけ（今 Pack している人を出すため）
-    const chk2 = all.filter(o => shown.has(o.id) || (hasSt ? o.st === "D" : true)).slice(0, 200);
+    //   表示していないトートは Pick中 以外（移動中・到着）を確認（今 Pack している人を出すため）
+    const chk2 = all.filter(o => shown.has(o.id) || (hasSt ? o.st !== "I" : true)).slice(0, 200);
     packStatus(box, chk2);
     // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
     { const dh0 = box.querySelector(".dh"); if (dh0 && !dh0.querySelector("[data-gopick]")) { const g = document.createElement("button"); g.type = "button"; g.dataset.gopick = "1"; g.className = "tg-go"; g.textContent = "Pick状況 ›"; g.title = "直近CPTのピック状況へ（選んでいる CPT のまま）";
@@ -6761,14 +6761,27 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       ord.forEach((c, k) => { const no = c.querySelector(".no"); if (no) no.textContent = k + 1; });
     });
   }
+  // 今 Pack している人：開いている間は1分ごとに確認し直す
+  //   先に「Pack中（直近に Pack の記録がある）」のトート、次に表示中のトート、次に到着・移動中のトート
+  let packTimer = 0, packRun = 0;
+  const packing = id => { const c = fcrCache[fKey(id)]; return !!(c && toteCycle(id, c.rows).packs.length); };
   async function packStatus(box, L){
+    clearTimeout(packTimer); const run = ++packRun;
     const now = box.querySelector("#pkNow");
     if (!L.length){ if (now) now.innerHTML = `<b>今 Pack している人</b><span class="nd">到着したトートはありません</span>`; return; }
-    const ids = L.map(o => o.id), c0 = fcrCached(ids);
-    packDraw(box, L, c0, "データ収集中…");   // 前回読んだ分ですぐ表示
-    try { await fcrOf(ids, {onPart: (H, d, n) => packDraw(box, L, H, d < n ? `データ収集中… ${d}/${n}` : "")}); }
-    catch (e){ if (now) now.insertAdjacentHTML("beforeend", `<span class="nd" style="color:#dc2626">${esc(e.message || e)}</span>`); return; }
+    const shownIds = new Set([...box.querySelectorAll("[data-tote]")].map(c => c.dataset.tote));
+    const rank = o => packing(o.id) ? 0 : shownIds.has(o.id) ? 1 : o.st === "D" ? 2 : 3;
+    const ids = L.slice().sort((a, b) => rank(a) - rank(b)).map(o => o.id), c0 = fcrCached(ids);
+    const first = !Object.keys(c0).length;
+    packDraw(box, L, c0, first ? "データ収集中…" : "");   // 前回読んだ分ですぐ表示
+    // Pack中・表示中・到着は1分ごと、移動中は3分ごとに読み直す（FC リサーチへの負担を抑える）
+    const hot = L.filter(o => rank(o) <= 2).map(o => o.id), cold = L.filter(o => rank(o) > 2).map(o => o.id);
+    const part = (H, d, n) => { if (run === packRun) packDraw(box, L, Object.assign(fcrCached(ids), H), d < n ? `確認中 ${d}/${n}` : ""); };
+    try { await fcrOf(hot, {maxAge: 55000, onPart: part}); if (run === packRun) await fcrOf(cold, {maxAge: 3 * 60000, onPart: part}); }
+    catch (e){ if (now && run === packRun) now.insertAdjacentHTML("beforeend", `<span class="nd" style="color:#dc2626">${esc(e.message || e)}</span>`); }
+    if (run !== packRun) return;
     packDraw(box, L, fcrCached(ids), "");
+    packTimer = setTimeout(() => { if (document.body.contains(box) && box.querySelector("#pkNow")) packStatus(box, L); }, 60000);
   }
   function packDraw(box, L, H, note){
     const now = box.querySelector("#pkNow");
@@ -6787,7 +6800,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const list = Object.values(packers).sort((a, b) => String(a.f).localeCompare(String(b.f)) * -1 || b.at - a.at);
     now.innerHTML = `<b>今 Pack している人</b>` + (list.length ? list.map(P =>
       `<span class="pkr" title="${esc(P.totes.join("・"))}"><b>${esc(P.f)}</b> ${esc(jpName(P.u, {n: ""}) || P.u)} ${hm(P.at)}</span>`
-    ).join("") : note ? "" : `<span class="nd">いません</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : "");
+    ).join("") : note ? "" : `<span class="nd">いません</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : `<span class="nd" style="margin-left:auto">確認 ${hm(Date.now())}・1分ごと</span>`);
   }
   // toteLog の1件（トートごと・5分キャッシュ）
   const toteCache = {};
@@ -6859,7 +6872,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const r = R(); if (!r) return ng(new Error("Firebase に接続していません"));
       const rid = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
       let off = null;
-      const tm = setTimeout(() => { try { off && off(); } catch (e) {} ng(new Error("返事がありません（マスタPCで Rodeo の ExSD 画面・sheetsync-25 以降が開いているか確認してください）")); }, ms || 40000);
+      const tm = setTimeout(() => { try { off && off(); } catch (e) {} ng(new Error("返事がありません（マスタPCで Rodeo の ExSD 画面・sheetsync-27 以降が開いているか確認してください）")); }, ms || 40000);
       off = r.onValue(r.rRef("rodeoRes/" + myPc), s => { const v = s.val(); if (!v || v.rid !== rid) return; clearTimeout(tm); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); ok(v); });
       r.set(r.rRef("rodeoReq/" + myPc), Object.assign({rid, at: Date.now()}, payload)).catch(e => { clearTimeout(tm); ng(e); });
     });
@@ -6884,14 +6897,19 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const o = opt || {}, maxAge = o.maxAge != null ? o.maxAge : 3 * 60000, now = Date.now();
     const out = {}, fresh = [], stale = [];
     ids.forEach(id => { const c = fcrCache[fKey(id)]; if (c && now - c.at < maxAge) out[fKey(id)] = c.rows; else (c ? stale : fresh).push(id); });
-    const need = fresh.concat(stale);
-    for (let i = 0; i < need.length; i += 10){
-      const v = await ask({kind: "fcr", ids: need.slice(i, i + 10)});
+    // 1回20件（sheetsync-27 以降）。古い版は10件しか返さないので、そのときだけ残りを聞き直す
+    const queue = fresh.concat(stale), total = queue.length; let done = 0;
+    while (queue.length){
+      const part = queue.splice(0, 20), v = await ask({kind: "fcr", ids: part});
       if (v.err && !v.fcr) throw new Error(v.err);
-      Object.entries(v.fcr || {}).forEach(([k, rows]) => { const L = fcrTrim(rows ? (Array.isArray(rows) ? rows : Object.values(rows)) : []); fcrCache[k] = {at: Date.now(), rows: L}; out[k] = L; });
+      const F = v.fcr || {};
+      Object.entries(F).forEach(([k, rows]) => { const L = fcrTrim(rows ? (Array.isArray(rows) ? rows : Object.values(rows)) : []); fcrCache[k] = {at: Date.now(), rows: L}; out[k] = L; });
       fcrSave();
-      if (v.err && !Object.keys(v.fcr || {}).length) throw new Error(v.err);
-      if (o.onPart) try { o.onPart(Object.assign(fcrCached(ids), out), Math.min(i + 10, need.length), need.length); } catch (e) {}
+      const got = Object.keys(F).length;
+      if (!got && v.err) throw new Error(v.err);
+      if (got === 10 && part.length > 10) queue.unshift(...part.filter(id => !(fKey(id) in F)));   // 古い版
+      done = total - queue.length;
+      if (o.onPart) try { o.onPart(Object.assign(fcrCached(ids), out), done, total); } catch (e) {}
     }
     return out;
   }
