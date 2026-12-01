@@ -6643,8 +6643,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
     const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">確認中…（到着したトートを FC リサーチで確認しています）</span></div>`;
-    const stTag = o => o.st === "I" ? `<em class="st s-i">Pick中</em>` : o.st === "T" ? `<em class="st s-t">移動中</em>` : o.st === "D" ? `<em class="st s-d" data-st="${esc(o.id)}">到着</em>` : `<em class="st" data-st="${esc(o.id)}"></em>`;
-    const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span><b style="color:#1d4ed8">青字</b>のトートは記録あり。押すと、いつ・誰が・どこでピックしたかを表示</div>`;
+    // 状態は3つだけ：Pick中（InProgress）／Pack待ち（InTransit・AtDestination）／Pack中（到着したトートで、今の中身の Pack が始まっている）
+    const stTag = o => o.st === "I" ? `<em class="st s-i">Pick中</em>` : `<em class="st s-d" data-st="${esc(o.id)}">Pack待ち</em>`;
+    const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>状態：<em class="st s-i">Pick中</em> <em class="st s-d">Pack待ち</em> <em class="st s-w">Pack中</em>　<b style="color:#1d4ed8">青字</b>のトートは押すと Pick した人を表示</div>`;
     const cols = fls.map(f => { const L = [...by[f].m.values()].sort((a, b) => b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
       return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.t)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
@@ -6670,11 +6671,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     catch (e){ if (now) now.innerHTML = `<b>今 Pack している人</b><span class="nd" style="color:#dc2626">${esc(e.message || e)}</span>`; return; }
     const packers = {};
     L.forEach(o => {
-      const rows = H[fKey(o.id)] || [], outs = rows.filter(r => r.ob === o.id && r.nb !== o.id).sort((a, b) => a.d < b.d ? 1 : -1);
+      // トートは使い回すので、今の中身（最後にトートへ入れた時刻より後）だけを見る
+      const rows = H[fKey(o.id)] || [], ins = rows.filter(r => r.nb === o.id && r.ob !== o.id).map(r => r.d).sort(), lastIn = ins.length ? ins[ins.length - 1] : "";
+      const outs = rows.filter(r => r.ob === o.id && r.nb !== o.id && r.d > lastIn).sort((a, b) => a.d < b.d ? 1 : -1);
       const tag = box.querySelector(`[data-st="${CSS.escape(o.id)}"]`);
-      if (!outs.length){ if (tag){ tag.className = "st s-n"; tag.textContent = "未着手"; } return; }
+      if (!outs.length) return;   // Pack待ちのまま
       const last = outs[0], ms = jstMs(last.d), recent = ms && Date.now() - ms < PACK_NOW_MIN * 60000;
-      if (tag){ tag.className = "st s-w"; tag.textContent = `着手中 ${jpName(last.u, {n: ""}) || last.u}`; tag.title = `${last.u}　最後に Pack ${hmS(last.d)}（${outs.reduce((s, r) => s + (r.q || 1), 0)}個済み）`; }
+      if (tag){ tag.className = "st s-w"; tag.textContent = "Pack中"; tag.title = `${jpName(last.u, {n: ""}) || last.u}（${last.u}）　最後に Pack ${hmS(last.d)}（${outs.reduce((s, r) => s + (r.q || 1), 0)}個済み）`; }
       if (recent){ const k = last.u, P = packers[k] || (packers[k] = {u: k, totes: [], f: o.f, at: ms}); P.totes.push(o.id); if (ms > P.at) { P.at = ms; P.f = o.f; } }
     });
     if (!now) return;
@@ -6709,9 +6712,6 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         : `<div class="nd">記録がありません（このトートを使っていた時間に Picking Console 連携 v1.2 が動いていなかった、または1分未満で使い終わった可能性があります）</div>`;
     };
     const k = id.replace(/[.#$\[\]\/]/g, "_");
-    // FC リサーチ（在庫履歴）：このトートに入れた人（Pick）と、このトートから出した人（Pack）
-    const fx = document.createElement("div"); fx.className = "tg-x tg-f"; fx.innerHTML = `<div class="nd">FCリサーチを確認中…（マスタPCが読んでいます）</div>`; x.after(fx);
-    fcrOf([id]).then(H => { const rows = H[k] || []; fx.innerHTML = fcrHtml(id, rows); }, e => { fx.innerHTML = `<div class="nd">FCリサーチ：${esc(e.message || e)}</div>`; });
     if (!r){ put(null); return; }
     toteRec(id).then(put, () => put(null));
   }
@@ -6809,7 +6809,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-sum .l{font-size:12px;font-weight:800;color:#475569}
 #pklDrill .tg-sum .v{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}#pklDrill .tg-sum .v small{font-size:11px;margin-left:3px;color:#475569}
 #pklDrill .tg-lg{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:700;color:#475569;margin:12px 0 8px}
-#pklDrill .tg-lg span{padding:1px 7px;border-radius:4px;font-weight:800}#pklDrill .tg-lg .sp{flex:1;padding:0}
+#pklDrill .tg-lg span{padding:1px 7px;border-radius:4px;font-weight:800}#pklDrill .tg-lg .st{font-style:normal;font-size:10.5px;font-weight:800;border-radius:4px;padding:0 5px}#pklDrill .tg-lg .sp{flex:1;padding:0}
 #pklDrill .tg-lg button{border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:2px 8px;font:inherit;cursor:pointer}
 #pklDrill .tg-grid{display:grid;gap:8px;align-items:start}
 #pklDrill .tg-col{background:#f8fafc;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
