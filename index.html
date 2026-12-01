@@ -6860,6 +6860,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], G = toteGroups(T0);
     if (!tsel || !tsel.length) tsel = ["all"];
     const isAll = tsel.includes("all"), Gs = isAll ? G : G.filter(g => tsel.includes(g.key));
+    // 全CPT のとき：直近の CPT（これからの一番近い CPT）の商品が入っているトートに薄い赤の枠
+    const nextT = isAll ? ((G.find(g => !g.past && g.key !== "future") || {}).ts || [])[0] || 0 : 0;
     const ts = Gs.flatMap(g => g.ts), label = isAll ? "全CPT" : Gs.map(g => g.label).join("・"), v = 0;
     const T = (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => inTs(Number(x[0]) || 0, ts));
     const tot = T.reduce((s, x) => s + (Number(x[3]) || 1), 0), totT = new Set(T.map(x => String(x[1]))).size;
@@ -6897,7 +6899,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const cols = fls.map(f => { const L0 = [...by[f].m.values()].sort((a, b) => tKey(a) - tKey(b) || b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
-      return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span>${pkLine(f)}</div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}" data-ord="${o.ord}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+      return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span>${pkLine(f)}</div>${L.map((o, k) => `<div class="tg-c${nextT && (o.ts || []).includes(nextT) ? " nx" : ""}" data-tote="${esc(o.id)}" data-ord="${o.ord}"${nextT && (o.ts || []).includes(nextT) ? ` title="直近のCPT（${hm(nextT)}）の商品が入っています"` : ""}><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
     const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}"${g.full ? ` title="${esc(g.full)}"` : ""}>${g.pre ? `<small>${g.pre}</small>` : ""}${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>` +
       `<span class="tg-sum">合計 <b>${nf(tot)}</b>注文・トート <b>${nf(totT)}</b></span>`;
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
@@ -7243,6 +7245,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-found .fdone{color:#15803d;font-weight:800}
 #pklDrill .tg-found .fwait{color:#b45309;font-weight:800}
 #pklDrill .tg-found .fx{margin-left:auto !important;background:none !important;border:none;font-size:18px !important;color:#92400e !important;cursor:pointer}
+#pklDrill .tg-c.nx{outline:2px solid #fca5a5;outline-offset:-1px}
 #pklDrill .tg-c.hit{outline:4px solid #f59e0b;outline-offset:1px;background:#fffbeb;animation:tgHit 1s ease 2}
 @keyframes tgHit{50%{outline-color:#fde68a}}
 #pklDrill .tg-chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center;flex:0 1 auto;min-width:0;padding:2px 0}
