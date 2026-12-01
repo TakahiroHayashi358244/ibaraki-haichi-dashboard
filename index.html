@@ -6412,7 +6412,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     s.textContent = `
 #pklDrill{position:fixed;inset:0;z-index:9100;background:rgba(15,23,42,.35);display:flex;align-items:flex-start;justify-content:center;padding:60px 18px}
 #pklDrill .dk{background:#fff;border-radius:10px;width:min(980px,100%);max-height:calc(100vh - 120px);overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);color:#1f2937}
-#pklDrill td.pi{white-space:nowrap}
+#pklDrill td.pi{white-space:nowrap;text-align:left}
 #pklDrill .pi-n{display:inline-block;min-width:44px;font-size:26px;font-weight:900;color:#1d4ed8;font-variant-numeric:tabular-nums;vertical-align:middle;text-align:right;margin-right:10px}
 #pklDrill .pi-cs{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle;max-width:320px}
 #pklDrill .pi-c{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}
@@ -6428,9 +6428,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .pi-q em{font-style:normal;font-family:ui-monospace,Menlo,monospace;background:#f1f5f9;border-radius:4px;padding:0 5px;font-size:11.5px}
 #pklDrill .pi-q em.me{background:#fef3c7;color:#92400e;font-weight:800}
 #pklDrill .pi-q.me b{color:#b45309;font-size:13px}
-#pklDrill .pi-qc{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;max-width:560px}
-#pklDrill .pi-qc .sep{width:1px;background:#cbd5e1;margin:2px 4px}
-#pklDrill .pi-qc .qc{border:1px solid #cbd5e1;background:#fff;border-radius:99px;padding:1px 10px;font:inherit;font-size:12px;font-weight:800;color:#334155;cursor:pointer}
+#pklDrill .pi-qc{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:4px;margin-top:4px;max-width:900px}
+#pklDrill .pi-qc .sep{align-self:stretch;width:1px;background:#cbd5e1;margin:2px 3px}
+#pklDrill .pi-qc .sep.day{width:3px;background:#0f172a;border-radius:2px;margin:0 6px 0 4px;position:relative}
+#pklDrill .pi-qc .sep.day i{position:absolute;left:5px;top:-9px;font-style:normal;font-size:9.5px;font-weight:800;color:#0f172a;white-space:nowrap}
+#pklDrill .pi-qc .qc{flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:99px;padding:1px 8px;font:inherit;font-size:12px;font-weight:800;color:#334155;cursor:pointer}
 #pklDrill .pi-qc .qc.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
 #pklDrill .pi-qc .qc.ov{color:#dc2626}#pklDrill .pi-qc .qc.on.ov{color:#7f1d1d}
 #pklDrill .pi-qc .qc small{font-size:10px;margin-left:4px;background:rgba(15,23,42,.08);border-radius:4px;padding:0 4px}
@@ -6524,7 +6526,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         return `<div class="pi-qp" data-qp="${tk}"${tk === Ts[0] ? "" : " hidden"}><b>${M[0].i === 1 ? "次" : `あと ${M[0].i - 1}件の後`}</b>` +
           M.slice(0, 12).map(x => `<span class="qb"><i>${x.i}</i>${esc(short(x.b))}${x.q > 1 ? `<small>×${x.q}</small>` : ""}</span>`).join("") + (M.length > 12 ? `<span class="nd">ほか${M.length - 12}件</span>` : "") + `</div>`; };
       return `<div class="pi-q"><span>次</span>${Q.slice(0, 3).map((x, k) => `<em${mine.some(m => m.i === k + 1) ? ' class="me"' : ""}>${esc(short(x[0]))}</em>`).join("›")}</div>` +
-        `<div class="pi-qc" id="${qid}">${Ts.map((tk, k) => { const sep = k === T3.length && T3.length ? `<span class="sep"></span>` : ""; const ms = tk * 60000, ov = !tk || ms < nowM;
+        `<div class="pi-qc" id="${qid}">${Ts.map((tk, k) => { const prev = k ? Ts[k - 1] : null, dayChg = prev && tk && prev && new Date(prev * 60000).toDateString() !== new Date(tk * 60000).toDateString();
+          // 日付が変わるところは濃い線（翌日の境）、近い3つとその後ろの間は薄い線
+          const sep = dayChg ? `<span class="sep day" title="${esc(new Date(tk * 60000).toLocaleDateString("ja-JP"))}"><i>${new Date(tk * 60000).getMonth() + 1}/${new Date(tk * 60000).getDate()}</i></span>` : k === T3.length && T3.length ? `<span class="sep"></span>` : ""; const ms = tk * 60000, ov = !tk || ms < nowM;
           const n = Q.filter(x => minKey(x[1]) === tk).reduce((s, x) => s + (Number(x[2]) || 0), 0);
           return sep + `<button type="button" class="qc${k === 0 ? " on" : ""}${ov ? " ov" : ""}${n ? "" : " dn"}" data-qc="${tk}">${tk ? hm(ms) : "超過"}<small>${n ? n : "完了"}</small></button>`; }).join("")}</div>` +
         Ts.map(panel).join("");
