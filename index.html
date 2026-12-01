@@ -6640,20 +6640,27 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const w = String(x[6] || ""); if (w && (!o.st || "ITD".indexOf(w) < "ITD".indexOf(o.st))) o.st = w;   // いちばん手前の段階（Pick中 → 移動中 → 到着）
       F.m.set(id, o); });
     // トートに入っている商品のうち、いちばん早いCPT（ほかのCPTの商品も含めて。0＝Earlier）
-    const minT = {}; (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const x = Array.isArray(x0) ? x0 : Object.values(x0), id = String(x[1]), t = Number(x[0]) || 0; if (!(id in minT) || t < minT[id]) minT[id] = t; });
-    Object.values(by).forEach(F => F.m.forEach(o => { o.t = o.id in minT ? minT[o.id] : null; }));
+    const tsOf = {}; (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const x = Array.isArray(x0) ? x0 : Object.values(x0), id = String(x[1]), t = Number(x[0]) || 0; (tsOf[id] || (tsOf[id] = new Set())).add(t); });
+    Object.values(by).forEach(F => F.m.forEach(o => { o.ts = o.id in tsOf ? [...tsOf[o.id]].sort((a, b) => a - b) : []; o.t = o.ts.length ? o.ts[0] : null; }));
     // 直近CPTの表示：「15:30CPTあり」。1時間を切ったら（過ぎた分も）赤
-    const cptTag = t => { if (t === null) return ""; const now = Date.now(), red = !t || t - now < 3600000;
-      const d = t ? new Date(t) : null, lb = !t ? "超過CPTあり" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(t) + "CPTあり";
-      return `<em class="cp${red ? " red" : ""}">${lb}</em>`; };
+    //   入っている CPT を近い順に3つまで：「超過・15:30・16:59 CPT」
+    const cptTag = ts => { if (!ts || !ts.length) return ""; const now = Date.now();
+      const one = t => { const red = !t || t - now < 3600000, d = t ? new Date(t) : null;
+        const lb = !t ? "超過" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(t);
+        return `<em class="cp${red ? " red" : ""}">${lb}</em>`; };
+      return ts.slice(0, 3).map(one).join(`<em class="cp">・</em>`) + `<em class="cp">${ts.length > 3 ? " 他" : ""} CPT</em>`; };
     const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
     const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">確認中…</span></div>`;
     // 状態は3つだけ：Pick中（InProgress）／Pack待ち（InTransit・AtDestination）／Pack中（到着したトートで、今の中身の Pack が始まっている）
     const stTag = o => o.st === "I" ? `<em class="st s-i">Pick中</em>` : `<em class="st s-d" data-st="${esc(o.id)}">Pack待ち</em>`;
     const lg = `<div class="tg-lg">Dwell：${[0, 2, 4, 6, 7].map(h => `<span style="${dwStyle(h)}">${h}h${h === 7 ? "+" : ""}</span>`).join("")}<span class="sp"></span>状態：<em class="st s-i">Pick中</em> <em class="st s-d">Pack待ち</em> <em class="st s-w">Pack中</em>　<b style="color:#1d4ed8">青字</b>のトートは押すと Pick した人を表示</div>`;
-    const cols = fls.map(f => { const L = [...by[f].m.values()].sort((a, b) => b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
-      return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.t)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
+    //   並び：Pack中 → Pick中 → Pack待ち、その中は直近CPT順（超過が先）→ 注文数の多い順
+    const tKey = o => o.t === null ? Infinity : o.t;
+    const cols = fls.map(f => { const L0 = [...by[f].m.values()].sort((a, b) => tKey(a) - tKey(b) || b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
+      L0.forEach((o, k) => o.ord = k);
+      const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
+      return `<div class="tg-col"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span></div>${L.map((o, k) => `<div class="tg-c" data-tote="${esc(o.id)}" data-ord="${o.ord}"><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
     box.querySelectorAll("[data-tote]").forEach(c => c.onclick = () => toteInfo(c));
@@ -6681,14 +6688,14 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   const byPerson = L => { const g = {}; L.forEach(r => { const o = g[r.u] || (g[r.u] = {u: r.u, n: 0, a: r.d, b: r.d}); o.n += r.q || 1; if (r.d < o.a) o.a = r.d; if (r.d > o.b) o.b = r.d; }); return Object.values(g).sort((a, b) => a.a < b.a ? -1 : 1); };
   const jstMs = d => { const t = Date.parse(String(d || "").replace(" ", "T") + "+09:00"); return isNaN(t) ? 0 : t; };
-  // Pack中のカードを各フロアの上へ（並びはそのまま、番号を振り直す。開いている詳細も一緒に移す）
+  // 状態が変わったら並べ直す（Pack中 → Pick中 → Pack待ち、番号を振り直す。開いている詳細も一緒に移す）
   function packTop(box){
     box.querySelectorAll(".tg-col").forEach(col => {
       const cs = [...col.querySelectorAll(":scope > .tg-c")];
       const grp = c => { const g = [c]; let n = c.nextElementSibling; while (n && n.classList.contains("tg-x")) { g.push(n); n = n.nextElementSibling; } return g; };
-      const isW = c => !!c.querySelector(".st.s-w");
-      cs.forEach((c, k) => { if (c.dataset.ord == null) c.dataset.ord = k; });   // 元の並び（注文数順）
-      const ord = cs.slice().sort((a, b) => (isW(a) ? 0 : 1) - (isW(b) ? 0 : 1) || a.dataset.ord - b.dataset.ord);
+      const rk = c => c.querySelector(".st.s-w") ? 0 : c.querySelector(".st.s-i") ? 1 : 2;   // Pack中 → Pick中 → Pack待ち
+      cs.forEach((c, k) => { if (c.dataset.ord == null) c.dataset.ord = k; });   // 同じ状態の中は直近CPT順
+      const ord = cs.slice().sort((a, b) => rk(a) - rk(b) || a.dataset.ord - b.dataset.ord);
       const gs = ord.map(grp);
       gs.forEach(g => g.forEach(e => col.appendChild(e)));
       ord.forEach((c, k) => { const no = c.querySelector(".no"); if (no) no.textContent = k + 1; });
