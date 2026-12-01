@@ -6285,7 +6285,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .p.pg{position:relative;padding-bottom:6px}
 #pklModal .p.pg::after{content:"";position:absolute;left:4px;right:4px;bottom:2px;height:3px;border-radius:2px;background:linear-gradient(90deg,#fff var(--pr),rgba(255,255,255,.3) var(--pr))}
 #pklModal .p.pg.away::after{background:linear-gradient(90deg,var(--pc) var(--pr),#e2e8f0 var(--pr))}
-#pklModal .rsv{align-self:flex-start;font-size:11.5px;font-weight:800;color:#6d28d9;background:#ede9fe;border:1.5px dashed #8b5cf6;border-radius:6px;padding:0 7px}
+#pklModal .rsv{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px;box-sizing:border-box;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:800;color:#6d28d9;background:#ede9fe;box-shadow:inset 0 0 0 1.5px #8b5cf6;white-space:nowrap;cursor:pointer}
+#pklModal .rsv b{font-variant-numeric:tabular-nums;font-size:12.5px}
 #pklModal .p .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
 #pklModal .p b{font-variant-numeric:tabular-nums;font-size:12.5px;flex:none}
 #pklModal .p b .al{margin-left:4px;font-size:10.5px;font-weight:800;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px}
@@ -6383,7 +6384,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
               const G = live && live.pg && live.pg[p.u], pr = G && G.t ? Math.min(1, G.d / G.t) : null;
               return `<span class="p ${cls}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}${G && G.t ? `\nPick ${G.d}/${G.t}` : ""}"><span class="nm">${esc(p.name)}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
             }).join("") : (C.od && !(C.res || []).length ? `<span class="no">誰もいない</span>` : "")}` +
-            ((C.res || []).length ? `<span class="rsv" title="${esc("FC Eligibility で付与（予約）：" + C.res.map(u => jpName(u, {n: u})).join("・") + "\n押すと名前を表示")}">予約 ${C.res.length}人</span>` : "") + `</div></div>`;
+            ((C.res || []).length ? `<span class="rsv" title="${esc("FC Eligibility で付与（予約）：" + C.res.map(u => jpName(u, {n: u})).join("・") + "\n押すと名前を表示")}"><span>予約</span><b>${C.res.length}人</b></span>` : "") + `</div></div>`;
       });
       h += `</div>`;
     });
