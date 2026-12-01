@@ -6202,6 +6202,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .chip.on.past{color:#7f1d1d}
 #pklModal .chip small{margin-left:5px;font-size:11px;color:#fdba74}#pklModal .chip.on small{color:#0f172a}
 #pklModal .sp{flex:1}
+#pklModal .hd button.go{flex:none;background:#be185d;color:#fff;border:none;border-radius:8px;padding:5px 12px;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}#pklModal .hd button.go:hover{background:#9d174d}
 #pklModal .src{flex:none;font-size:11px;color:#cbd5e1;font-weight:700;line-height:1.3;text-align:right}
 #pklModal .src .ng{color:#fca5a5}
 #pklModal .auto{flex:none;display:flex;gap:6px;align-items:center;font-size:12px;font-weight:800;color:#cbd5e1}
@@ -6285,6 +6286,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       `<h2>直近CPTのピック状況</h2>` +
       `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}${!x.passed && x.t - Date.now() < 12 * 3600000 ? `<small>${leftTxt(x.t)}</small>` : ""}</span>`).join("")}` +
       `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span>` +
+      `<button class="go" id="pklGoPack" title="Pack待ち（Pick済み・未Pack）のトート一覧へ">Pack待ち ›</button>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
       `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動（Pack は毎時${PACK_MIN}分に確認。翌日分の自動反映の前後${QUIET_MIN}分は止める${quietNow() ? "・今は停止中" : ""}）／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
       `<div class="clk">${hm(Date.now())}</div><button class="x" title="閉じる" id="pklX">×</button>`;
@@ -6295,6 +6297,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       paint();
     });
     hd.querySelector("#pklX").onclick = close;
+    // Pack待ちのトート一覧へ（選んでいる CPT のまま）
+    hd.querySelector("#pklGoPack").onclick = () => { close();
+      const all = sel.includes("all") || !sel.length;
+      rfTotes(all ? [] : sel.map(Number), all ? "全CPT" : "", 0); };
     hd.querySelector("#pklTg").onclick = () => { const r = R(); if (r) r.set(r.rRef("pickAuto/on"), !auto.on); };
 
     if (!live){ bd.innerHTML = `<div class="msg">Picking Console からのデータを待っています。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div>`; return; }
@@ -6630,7 +6636,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   // CPTの選び分け（ヘッダーのボタン。複数可）：Passed／1st〜7th／Future、["all"]＝全CPT
   let tsel = null;
   function toteGroups(T0){
-    const now = Date.now(), ts = [...new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0))];
+    // トートのある CPT ＋ オーダーの CPT（トートが0件の CPT もボタンに出す）
+    const now = Date.now(), ts = [...new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0).concat(cptList().filter(x => x.t >= now).map(x => x.t)))];
     const past = ts.filter(t => !t || t < now), up = ts.filter(t => t && t >= now).sort((a, b) => a - b), G = [];
     if (past.length) G.push({key: "passed", label: "Passed", ts: past, past: true});
     up.slice(0, 7).forEach((t, i) => G.push({key: String(t), label: `${["1st","2nd","3rd"][i] || (i + 1) + "th"} ${hm(t)}`, ts: [t]}));
@@ -6705,6 +6712,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const chk2 = all.filter(o => hasSt ? o.st === "D" : true).slice(0, 200);
     packStatus(box, chk2);
     // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
+    { const dh0 = box.querySelector(".dh"); if (dh0 && !dh0.querySelector("[data-gopick]")) { const g = document.createElement("button"); g.type = "button"; g.dataset.gopick = "1"; g.className = "tg-go"; g.textContent = "Pick状況 ›"; g.title = "直近CPTのピック状況へ（選んでいる CPT のまま）";
+      g.onclick = () => { const num = (tsel || []).filter(k => /^\d+$/.test(k)); sel = tsel && !tsel.includes("all") && num.length ? num : ["all"]; box.remove(); open(); };
+      dh0.insertBefore(g, dh0.querySelector("[data-x]")); } }
     const dh = box.querySelector(".dh"); if (dh && !dh.querySelector("[data-rf2]")) { const b = document.createElement("button"); b.type = "button"; b.dataset.rf2 = "1"; b.className = "tg-rf"; b.textContent = "↻ 更新"; b.onclick = () => rfTotes(null, "", 0, true); dh.insertBefore(b, dh.querySelector("[data-x]")); }
   }
   // Pack の状況：FC リサーチでトートから出た行（旧ビン＝トート）があれば着手中。30分以内の最後の人を「今 Pack している人」に
@@ -6884,6 +6894,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   (() => { const st = document.createElement("style"); st.textContent = `
 #pklDrill .dh button.tg-rf{color:#1e293b !important;font-size:12px !important;line-height:1.4 !important;width:auto !important;height:auto !important;flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:auto;margin-right:8px}
 #pklDrill .dh button.tg-rf + button{margin-left:0}
+#pklDrill .dh button.tg-go{color:#fff !important;font-size:13px !important;line-height:1.4 !important;width:auto !important;height:auto !important;flex:none;background:#1d4ed8;border:none;border-radius:6px;padding:4px 12px;font:inherit;font-weight:800;cursor:pointer;margin-left:auto}
+#pklDrill .dh button.tg-go:hover{background:#1e40af}
+#pklDrill .dh button.tg-go + button.tg-rf{margin-left:8px}
 #pklDrill .tg-chips{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 #pklDrill .tg-chip{background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 11px;font-size:13px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
 #pklDrill .tg-chip:hover{border-color:#2563eb}
