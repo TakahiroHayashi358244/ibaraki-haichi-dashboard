@@ -6643,12 +6643,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const tsOf = {}; (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const x = Array.isArray(x0) ? x0 : Object.values(x0), id = String(x[1]), t = Number(x[0]) || 0; (tsOf[id] || (tsOf[id] = new Set())).add(t); });
     Object.values(by).forEach(F => F.m.forEach(o => { o.ts = o.id in tsOf ? [...tsOf[o.id]].sort((a, b) => a - b) : []; o.t = o.ts.length ? o.ts[0] : null; }));
     // 直近CPTの表示：「15:30CPTあり」。1時間を切ったら（過ぎた分も）赤
-    //   入っている CPT を近い順に3つまで：「超過・15:30・16:59 CPT」
-    const cptTag = ts => { if (!ts || !ts.length) return ""; const now = Date.now();
-      const one = t => { const red = !t || t - now < 3600000, d = t ? new Date(t) : null;
-        const lb = !t ? "超過" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(t);
-        return `<em class="cp${red ? " red" : ""}">${lb}</em>`; };
-      return ts.slice(0, 3).map(one).join(`<em class="cp">・</em>`) + `<em class="cp">${ts.length > 3 ? " 他" : ""} CPT</em>`; };
+    //   カードには直近のCPTを1つだけ「15:30CPTあり」。これからのCPTのうち近い3つまでだけ出す（それより先は出さない）。超過は常に出す
+    const now0 = Date.now(), near3 = new Set([...new Set(Object.values(tsOf).flatMap(S => [...S]))].filter(t => t > now0).sort((a, b) => a - b).slice(0, 3));
+    const cptTag = ts => { const t = ts && ts.length ? ts[0] : null; if (t === null) return "";
+      if (t && t > now0 && !near3.has(t)) return "";
+      const red = !t || t - Date.now() < 3600000, d = t ? new Date(t) : null;
+      const lb = !t || t < now0 ? "超過CPTあり" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(t) + "CPTあり";
+      return `<em class="cp${red ? " red" : ""}">${lb}</em>`; };
     const fls = FL.filter(f => by[f]).concat(Object.keys(by).filter(f => !FL.includes(f)));
     const chk = getChk();
     const sum = `<div class="pk-now" id="pkNow"><b>今 Pack している人</b><span class="nd">確認中…</span></div>`;
@@ -6667,8 +6668,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     // 記録（いつ・誰が・どこで）が取れたトートは番号を青字に
     box.querySelectorAll("[data-tote]").forEach(c => toteRec(c.dataset.tote).then(o => { if (o) c.classList.add("rec"); }));
     // 到着したトート（AtDestination。区分がないときは全部）を FC リサーチで確認：Pack が始まっていれば「着手中」、まだなら「未着手」
-    const all = fls.flatMap(f => [...by[f].m.values()]), hasSt = all.some(o => o.st);
-    const chk2 = all.filter(o => hasSt ? o.st === "D" : true).slice(0, 60);
+    // 「今 Pack している人」は選んだCPTに関係なく全体で見る → 全CPTのトートを確認（表示中のトートを先に）
+    const allM = new Map();
+    (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const x = Array.isArray(x0) ? x0 : Object.values(x0), id = String(x[1]), w = String(x[6] || "");
+      const o = allM.get(id) || {id, f: x[2] || "?", st: ""}; if (w && (!o.st || "ITD".indexOf(w) < "ITD".indexOf(o.st))) o.st = w; allM.set(id, o); });
+    const shown = new Set(fls.flatMap(f => [...by[f].m.keys()]));
+    const all = [...allM.values()].sort((a, b) => (shown.has(b.id) ? 1 : 0) - (shown.has(a.id) ? 1 : 0)), hasSt = all.some(o => o.st);
+    const chk2 = all.filter(o => hasSt ? o.st === "D" : true).slice(0, 200);
     packStatus(box, chk2);
     // 右上の更新ボタン（最新の Rodeo の送信で描き直す）
     const dh = box.querySelector(".dh"); if (dh && !dh.querySelector("[data-rf2]")) { const b = document.createElement("button"); b.type = "button"; b.dataset.rf2 = "1"; b.className = "tg-rf"; b.textContent = "↻ 更新"; b.onclick = () => rfTotes(ts, label, v, true); dh.insertBefore(b, dh.querySelector("[data-x]")); }
