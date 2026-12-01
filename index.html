@@ -5447,7 +5447,7 @@ window.ODR = (function(){
         `<td class="bar">${two("Pick済み", pkDone, "#0e7490")}${two("Pack済み", mp, "#be185d")}</td></tr>`;
     });
     // 合計（全CPT）。Pack待ち・Pack済みは押すと全CPT分の一覧
-    { const all = {label: "合計", key: "all", xs: groups.flatMap(g => g.xs)};
+    { const all = {label: "全CPT", key: "all", xs: groups.flatMap(g => g.xs)};
       const np = sum(all.xs, "np"), pk = all.xs.reduce((s, x) => s + pkOf(x), 0), mp = sum(all.xs, "mp") + sum(all.xs, "mpv"), tot = np + pk + mp;
       if (tot){ const two = (lb, done, col) => { const pc = Math.round(done / tot * 100); return `<div class="od-f2" title="${lb} ${nf(done)}／総数 ${nf(tot)}（${pc}%）"><span>${lb}</span><s><i style="width:${(done / tot * 100).toFixed(1)}%;background:${col}"></i></s><b>${pc}%</b></div>`; };
         h += `<tr class="od-tot" style="background:#f1f5f9;font-weight:800;border-top:2px solid #94a3b8"><td>合計</td><td>${nf(np)}</td><td style="color:#0e7490">${nf(pk + mp)}</td>` + cell(pk, "pip", all, "b") + cell(mp, "mp", all, "t") +
@@ -6687,7 +6687,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const cs = [...col.querySelectorAll(":scope > .tg-c")];
       const grp = c => { const g = [c]; let n = c.nextElementSibling; while (n && n.classList.contains("tg-x")) { g.push(n); n = n.nextElementSibling; } return g; };
       const isW = c => !!c.querySelector(".st.s-w");
-      const ord = cs.filter(isW).concat(cs.filter(c => !isW(c)));
+      cs.forEach((c, k) => { if (c.dataset.ord == null) c.dataset.ord = k; });   // 元の並び（注文数順）
+      const ord = cs.slice().sort((a, b) => (isW(a) ? 0 : 1) - (isW(b) ? 0 : 1) || a.dataset.ord - b.dataset.ord);
       const gs = ord.map(grp);
       gs.forEach(g => g.forEach(e => col.appendChild(e)));
       ord.forEach((c, k) => { const no = c.querySelector(".no"); if (no) no.textContent = k + 1; });
@@ -6696,15 +6697,20 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   async function packStatus(box, L){
     const now = box.querySelector("#pkNow");
     if (!L.length){ if (now) now.innerHTML = `<b>今 Pack している人</b><span class="nd">到着したトートはありません</span>`; return; }
-    let H = {};
-    try { H = await fcrOf(L.map(o => o.id)); }
-    catch (e){ if (now) now.innerHTML = `<b>今 Pack している人</b><span class="nd" style="color:#dc2626">${esc(e.message || e)}</span>`; return; }
+    const ids = L.map(o => o.id), c0 = fcrCached(ids);
+    if (Object.keys(c0).length) packDraw(box, L, c0, "");   // 前回読んだ分ですぐ表示
+    try { await fcrOf(ids, {onPart: (H, d, n) => packDraw(box, L, H, d < n ? `更新中 ${d}/${n}` : "")}); }
+    catch (e){ if (now) now.insertAdjacentHTML("beforeend", `<span class="nd" style="color:#dc2626">${esc(e.message || e)}</span>`); return; }
+    packDraw(box, L, fcrCached(ids), "");
+  }
+  function packDraw(box, L, H, note){
+    const now = box.querySelector("#pkNow");
     const packers = {};
     L.forEach(o => {
       // トートは使い回すので、今の中身（最後にトートへ入れた時刻より後）だけを見る
       const rows = H[fKey(o.id)] || [], outs = toteCycle(o.id, rows).packs.slice().sort((a, b) => a.d < b.d ? 1 : -1);
       const tag = box.querySelector(`[data-st="${CSS.escape(o.id)}"]`);
-      if (!outs.length) return;   // Pack待ちのまま
+      if (!outs.length){ if (tag && tag.classList.contains("s-w")){ tag.className = "st s-d"; tag.textContent = "Pack待ち"; tag.title = ""; } return; }   // Pack待ち
       const last = outs[0], ms = jstMs(last.d), recent = ms && Date.now() - ms < PACK_NOW_MIN * 60000;
       if (tag){ tag.className = "st s-w"; tag.textContent = "Pack中"; tag.title = `${jpName(last.u, {n: ""}) || last.u}（${last.u}）　最後に Pack ${hmS(last.d)}（${outs.reduce((s, r) => s + (r.q || 1), 0)}個済み）`; }
       if (recent){ const k = last.u, P = packers[k] || (packers[k] = {u: k, totes: [], f: o.f, at: ms}); P.totes.push(o.id); if (ms > P.at) { P.at = ms; P.f = o.f; } }
@@ -6714,7 +6720,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const list = Object.values(packers).sort((a, b) => String(a.f).localeCompare(String(b.f)) * -1 || b.at - a.at);
     now.innerHTML = `<b>今 Pack している人</b>` + (list.length ? list.map(P =>
       `<span class="pkr" title="${esc(P.totes.join("・"))}"><b>${esc(P.f)}</b> ${esc(jpName(P.u, {n: ""}) || P.u)} ${hm(P.at)}</span>`
-    ).join("") : `<span class="nd">いません</span>`);
+    ).join("") : `<span class="nd">いません</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : "");
   }
   // toteLog の1件（トートごと・5分キャッシュ）
   const toteCache = {};
@@ -6761,17 +6767,33 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     });
     const p = askChain.then(run, run); askChain = p.catch(() => {}); return p;
   }
-  // FC リサーチの在庫履歴（10件ずつ）。5分キャッシュ
-  const fcrCache = {};
+  // FC リサーチの在庫履歴（10件ずつ）。このPCに保存して、開き直しても前回分をすぐ使う
+  //   ・保存は6時間まで（行は直近24時間分だけ残す）
+  //   ・maxAge より新しいトートは聞きに行かない（既定3分）。まだ一度も読んでいないトートから先に聞く
+  //   ・onPart：10件届くたびに途中経過を返す（全部そろうのを待たずに描ける）
+  const FCR_LS = "pkl_fcr_v1", FCR_KEEP = 6 * 3600000;
+  const fcrCache = (() => { try { const o = JSON.parse(localStorage.getItem(FCR_LS) || "{}"), now = Date.now(); Object.keys(o).forEach(k => { if (!o[k] || now - o[k].at > FCR_KEEP) delete o[k]; }); return o; } catch (e) { return {}; } })();
+  let fcrSaveT = 0;
+  function fcrSave(){ clearTimeout(fcrSaveT); fcrSaveT = setTimeout(() => {
+    const now = Date.now(); Object.keys(fcrCache).forEach(k => { if (now - fcrCache[k].at > FCR_KEEP) delete fcrCache[k]; });
+    try { localStorage.setItem(FCR_LS, JSON.stringify(fcrCache)); } catch (e) { try { localStorage.removeItem(FCR_LS); } catch (e2) {} }
+  }, 500); }
   const fKey = id => String(id).replace(/[.#$\[\]\/]/g, "_");
-  async function fcrOf(ids){
-    const out = {}, need = [];
-    ids.forEach(id => { const c = fcrCache[fKey(id)]; if (c && Date.now() - c.at < 5 * 60000) out[fKey(id)] = c.rows; else need.push(id); });
+  const fcrTrim = L => { const lim = Date.now() - 24 * 3600000; return L.filter(r => !r.d || jstMs(r.d) >= lim); };
+  // キャッシュにあるもの（古くても）をすぐ返す
+  function fcrCached(ids){ const out = {}; ids.forEach(id => { const c = fcrCache[fKey(id)]; if (c) out[fKey(id)] = c.rows; }); return out; }
+  async function fcrOf(ids, opt){
+    const o = opt || {}, maxAge = o.maxAge != null ? o.maxAge : 3 * 60000, now = Date.now();
+    const out = {}, fresh = [], stale = [];
+    ids.forEach(id => { const c = fcrCache[fKey(id)]; if (c && now - c.at < maxAge) out[fKey(id)] = c.rows; else (c ? stale : fresh).push(id); });
+    const need = fresh.concat(stale);
     for (let i = 0; i < need.length; i += 10){
       const v = await ask({kind: "fcr", ids: need.slice(i, i + 10)});
       if (v.err && !v.fcr) throw new Error(v.err);
-      Object.entries(v.fcr || {}).forEach(([k, rows]) => { const L = rows ? (Array.isArray(rows) ? rows : Object.values(rows)) : []; fcrCache[k] = {at: Date.now(), rows: L}; out[k] = L; });
+      Object.entries(v.fcr || {}).forEach(([k, rows]) => { const L = fcrTrim(rows ? (Array.isArray(rows) ? rows : Object.values(rows)) : []); fcrCache[k] = {at: Date.now(), rows: L}; out[k] = L; });
+      fcrSave();
       if (v.err && !Object.keys(v.fcr || {}).length) throw new Error(v.err);
+      if (o.onPart) try { o.onPart(Object.assign(fcrCached(ids), out), Math.min(i + 10, need.length), need.length); } catch (e) {}
     }
     return out;
   }
