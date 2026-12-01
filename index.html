@@ -6662,6 +6662,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   // Pack の状況：FC リサーチでトートから出た行（旧ビン＝トート）があれば着手中。30分以内の最後の人を「今 Pack している人」に
   const PACK_NOW_MIN = 30;
+  // トートの今の中身（使い回し前の分は除く）：最後に入れた時刻、それより前で最後に出した時刻（前の回の終わり）
+  //   picks＝前の回の終わりより後に入れた行、packs＝最後に入れた時刻より後に出した行
+  function toteCycle(id, rows){
+    const ins = rows.filter(r => r.nb === id && r.ob !== id).sort((a, b) => a.d < b.d ? -1 : 1), outs = rows.filter(r => r.ob === id && r.nb !== id).sort((a, b) => a.d < b.d ? -1 : 1);
+    const lastIn = ins.length ? ins[ins.length - 1].d : "";
+    const prevEnd = outs.filter(r => r.d < lastIn).map(r => r.d).pop() || "";
+    return {picks: ins.filter(r => r.d > prevEnd), packs: outs.filter(r => r.d > lastIn)};
+  }
+  const byPerson = L => { const g = {}; L.forEach(r => { const o = g[r.u] || (g[r.u] = {u: r.u, n: 0, a: r.d, b: r.d}); o.n += r.q || 1; if (r.d < o.a) o.a = r.d; if (r.d > o.b) o.b = r.d; }); return Object.values(g).sort((a, b) => a.a < b.a ? -1 : 1); };
   const jstMs = d => { const t = Date.parse(String(d || "").replace(" ", "T") + "+09:00"); return isNaN(t) ? 0 : t; };
   async function packStatus(box, L){
     const now = box.querySelector("#pkNow");
@@ -6672,8 +6681,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const packers = {};
     L.forEach(o => {
       // トートは使い回すので、今の中身（最後にトートへ入れた時刻より後）だけを見る
-      const rows = H[fKey(o.id)] || [], ins = rows.filter(r => r.nb === o.id && r.ob !== o.id).map(r => r.d).sort(), lastIn = ins.length ? ins[ins.length - 1] : "";
-      const outs = rows.filter(r => r.ob === o.id && r.nb !== o.id && r.d > lastIn).sort((a, b) => a.d < b.d ? 1 : -1);
+      const rows = H[fKey(o.id)] || [], outs = toteCycle(o.id, rows).packs.slice().sort((a, b) => a.d < b.d ? 1 : -1);
       const tag = box.querySelector(`[data-st="${CSS.escape(o.id)}"]`);
       if (!outs.length) return;   // Pack待ちのまま
       const last = outs[0], ms = jstMs(last.d), recent = ms && Date.now() - ms < PACK_NOW_MIN * 60000;
@@ -6712,8 +6720,20 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         : `<div class="nd">記録がありません（このトートを使っていた時間に Picking Console 連携 v1.2 が動いていなかった、または1分未満で使い終わった可能性があります）</div>`;
     };
     const k = id.replace(/[.#$\[\]\/]/g, "_");
+    // FC リサーチを確認済みのトート（到着したトート）は、今の中身の Pack 中の人・Pick した人も出す
+    const fc = fcrCache[fKey(id)]; let added = false;
+    if (fc && fc.rows){
+      const C = toteCycle(id, fc.rows), pk = byPerson(C.packs), pi = byPerson(C.picks);
+      if (pk.length || pi.length){
+        const fx = document.createElement("div"); fx.className = "tg-x tg-f";
+        const pl = u => { const p = personOf(u); return p ? `　配置：${esc(X_place(floorOf(p), locOf(p)))}` : ""; };
+        fx.innerHTML = pk.map(o => `<div><em class="st s-w">Pack中</em> <b>${who(o.u)}</b>　${nf(o.n)}個済み　<b>${hmS(o.a)}</b>${hmS(o.b) !== hmS(o.a) ? `〜<b>${hmS(o.b)}</b>` : ""}${pl(o.u)}</div>`).join("") +
+          pi.map(o => `<div><em class="st s-i">Pick</em> <b>${who(o.u)}</b>　${nf(o.n)}個　<b>${hmS(o.a)}</b>${hmS(o.b) !== hmS(o.a) ? `〜<b>${hmS(o.b)}</b>` : ""}</div>`).join("");
+        x.after(fx); added = true;
+      }
+    }
     if (!r){ put(null); return; }
-    toteRec(id).then(put, () => put(null));
+    toteRec(id).then(o => { put(o); if (!o && added) x.remove(); }, () => put(null));
   }
   // ---- マスタPCの Rodeo 画面に頼む（押したときだけ）。rodeoReq/<PC> に書き、rodeoRes/<PC> の返事を待つ ----
   let askChain = Promise.resolve();
@@ -6789,6 +6809,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .dh button.tg-rf{color:#1e293b !important;font-size:12px !important;line-height:1.4 !important;width:auto !important;height:auto !important;flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:3px 10px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:auto;margin-right:8px}
 #pklDrill .dh button.tg-rf + button{margin-left:0}
 #pklDrill .tg-f{background:#f0fdf4;border-color:#bbf7d0}
+#pklDrill .tg-x .st{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px}
 #pklDrill .tg-x .fh{font-size:11px;font-weight:800;color:#15803d}
 #pklDrill .tg-x .bn,#pklDrill .pk-t .bn{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#475569}
 #pklDrill .tg-x small,#pklDrill .pk-t small{margin-left:4px;color:#64748b;font-size:10.5px}
