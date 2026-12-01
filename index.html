@@ -6795,6 +6795,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   //   1) 確認済みのトート（FC リサーチの保存分）の今の中身から、その場ですぐ探す
   //   2) FC リサーチでその商品の在庫履歴を読み、トートに入った後まだ出ていないものを探す（マスタPC経由）
   let lastFind = "";
+  const janMap = {};   // JAN → ASIN・FN SKU（一度分かったら覚えておく）
   async function findTote(box, q0, quiet){
     const q = String(q0 || "").trim().toUpperCase().replace(/\s+/g, ""); lastFind = q;
     let pn = box.querySelector(".tg-found");
@@ -6806,13 +6807,16 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const listed = new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => String((Array.isArray(x0) ? x0 : Object.values(x0))[1])));
     const fl = id => { const m = String(id).match(/tsX(\d)F/i); return m ? m[1] + "F" : ""; };
     const hits = new Map();   // トート → {id, at, u, src}
-    // 1) 保存分
-    Object.keys(fcrCache).forEach(k => { const c = fcrCache[k]; if (!c || !c.rows || !/^ts/i.test(k)) return;
-      const C = toteCycle(k, c.rows), outFn = new Set(C.packs.map(r => String(r.fn).toUpperCase()));
-      C.picks.filter(r => String(r.fn).toUpperCase() === q).forEach(r => { const o = hits.get(k); if (!o || r.d > o.at) hits.set(k, {id: k, at: r.d, u: r.u, src: "保存分", packed: outFn.has(q)}); }); });
+    // 1) 保存分（JAN のときは、分かった ASIN・FN SKU でも探す）
+    let alias = (janMap[q] || []).slice();
+    const local = () => { const want = new Set([q, ...alias]);
+      Object.keys(fcrCache).forEach(k => { const c = fcrCache[k]; if (!c || !c.rows || !/^ts/i.test(k)) return;
+        const C = toteCycle(k, c.rows), outFn = new Set(C.packs.map(r => String(r.fn).toUpperCase()));
+        C.picks.filter(r => want.has(String(r.fn).toUpperCase())).forEach(r => { const o = hits.get(k); if (!o || r.d > o.at) hits.set(k, {id: k, at: r.d, u: r.u, src: "保存分", packed: outFn.has(String(r.fn).toUpperCase())}); }); }); };
+    local();
     const draw = (note) => {
       const L = [...hits.values()].sort((a, b) => (toteSet.has(b.id) - toteSet.has(a.id)) || (a.at < b.at ? 1 : -1));
-      pn.innerHTML = `<b>「${esc(q)}」</b>` + (L.length ? L.map(o => `<a class="fh${toteSet.has(o.id) ? "" : " out"}" data-ft="${esc(o.id)}" title="${esc(o.src)}${o.u ? "　Pick " + esc(jpName(o.u, {n: o.u})) : ""}"><em>${esc(fl(o.id))}</em>${esc(o.id)}<small>${esc(hmS(o.at))}${o.packed ? "・一部Pack済み" : ""}${toteSet.has(o.id) ? "" : listed.has(o.id) ? "・ほかのCPT" : "・一覧にない"}</small></a>`).join("")
+      pn.innerHTML = `<b>「${esc(q)}」</b>${alias.length ? `<span class="nd">→ ${esc(alias.join("・"))}</span>` : ""}` + (L.length ? L.map(o => `<a class="fh${toteSet.has(o.id) ? "" : " out"}" data-ft="${esc(o.id)}" title="${esc(o.src)}${o.u ? "　Pick " + esc(jpName(o.u, {n: o.u})) : ""}"><em>${esc(fl(o.id))}</em>${esc(o.id)}<small>${esc(hmS(o.at))}${o.packed ? "・一部Pack済み" : ""}${toteSet.has(o.id) ? "" : listed.has(o.id) ? "・ほかのCPT" : "・一覧にない"}</small></a>`).join("")
         : `<span class="nd">${note ? "" : "見つかりません"}</span>`) + (note ? `<span class="nd">${esc(note)}</span>` : "") + `<button type="button" class="fx" title="閉じる">×</button>`;
       pn.querySelector(".fx").onclick = () => { lastFind = ""; pn.remove(); const i = box.querySelector("#tgFind"); if (i) i.value = ""; box.querySelectorAll(".tg-c.hit").forEach(c => c.classList.remove("hit")); };
       pn.querySelectorAll("[data-ft]").forEach(a => a.onclick = () => { const c = box.querySelector(`[data-tote="${CSS.escape(a.dataset.ft)}"]`);
@@ -6827,6 +6831,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const v = await ask({kind: "fcr", ids: [q]}, 40000);
       if (lastFind !== q) return;
       const R0 = Object.values(v.fcr || {})[0], rows = R0 ? (Array.isArray(R0) ? R0 : Object.values(R0)) : [];
+      const rz = v.res && Object.values(v.res)[0]; if (rz){ alias = (Array.isArray(rz) ? rz : Object.values(rz)).map(String); janMap[q] = alias; local(); }
       // トートに入った行（新ビン＝トート）で、その後そのトートから出ていないもの
       const ins = {}, outs = {};
       rows.forEach(r => { const nb = String(r.nb || ""), ob = String(r.ob || "");
@@ -6837,7 +6842,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         if (now - jstMs(o.at) > 24 * 3600000) return;
         if (out && out.at >= o.at && left <= 0) return;   // もう出ている
         const h = hits.get(id); if (!h || o.at > h.at) hits.set(id, {id, at: o.at, u: o.u, src: "FC リサーチ", packed: !!(out && out.at > o.at)}); });
-      draw(rows.length ? "" : (v.err ? "FC リサーチ：" + v.err : "FC リサーチに履歴がありません"));
+      const isJan = /^\d{8}$|^\d{12,14}$/.test(q);
+      draw(rows.length ? "" : isJan && !alias.length ? "JAN から ASIN・FN SKU が分かりませんでした（マスタPCが sheetsync-28 以降か確認してください）" : (v.err ? "FC リサーチ：" + v.err : "FC リサーチに履歴がありません"));
     } catch (e){ if (lastFind === q) draw(String(e.message || e)); }
   }
   // Pack の状況：FC リサーチでトートから出た行（旧ビン＝トート）があれば着手中。30分以内の最後の人を「今 Pack している人」に
