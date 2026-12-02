@@ -7120,7 +7120,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const fl = u => { const p = personOf(u), f = p ? floorOf(p) : ""; return f ? String(f).replace(/^(\d)$/, "$1F") : tf; };
     // 名前の横に会社名。Pick の名前を押すと、その人がこのトートに入れた商品の BIN（エリア）を出す
     const line = (st, cls, f, u, t) => { const co = coOf(u);
-      return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　${cls === "s-i" ? `<a class="pu" data-pu="${esc(u)}" title="押すと Pick した BIN を表示">${nm(u)}</a>` : `<b>${nm(u)}</b>`}${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}</div>`; };
+      return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　${cls === "s-i" ? `<a class="pu" data-pu="${esc(u)}" title="押すとこのトートの中身（CPTごとの個数）を表示">${nm(u)}</a>` : `<b>${nm(u)}</b>`}${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}</div>`; };
     const bind = () => x.querySelectorAll("[data-pu]").forEach(a => a.onclick = ev => { ev.stopPropagation(); pickBins(id, a.dataset.pu, a.closest(".tl")); });
     const fc = fcrCache[fKey(id)]; let lines = "", hasPick = false;
     if (fc && fc.rows){
@@ -7146,10 +7146,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const L = Object.values(m).sort((a, b) => a.t - b.t);
     if (!L.length) return `<div class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</div>`;
     const WP = {I: "Pick中", T: "移動中", D: "到着"}, tot = L.reduce((s2, o) => s2 + o.q, 0);
-    return `<table><thead><tr><th>CPT</th><th style="text-align:right">個数</th><th>Rodeo の状態</th><th>Dwell</th><th>Process Path</th></tr></thead><tbody>` +
+    return `<table style="width:auto"><thead><tr><th>CPT</th><th style="text-align:right;padding-left:14px">個数</th></tr></thead><tbody>` +
       L.map(o => { const ov = !o.t || o.t < now, d = o.t ? new Date(o.t) : null;
-        return `<tr><td style="${ov ? "color:#dc2626;font-weight:800" : ""}">${!o.t ? "超過" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(o.t)}${ov && o.t ? "（超過）" : ""}</td><td style="text-align:right;font-weight:800">${nf(o.q)}</td><td>${[...o.wp].map(w => WP[w] || w).join("・")}</td><td>${esc(o.dw)}</td><td>${esc(o.pp)}</td></tr>`; }).join("") +
-      `</tbody></table><div class="nd" style="margin-top:2px">計 ${nf(tot)}個（Rodeo）　<a class="pu" data-fbin>BIN を調べる（FC リサーチ・少し時間がかかります）</a></div>`;
+        return `<tr><td style="${ov ? "color:#dc2626;font-weight:800" : ""}">${!o.t ? "超過" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(o.t)}</td><td style="text-align:right;font-weight:800;padding-left:14px">${nf(o.q)}</td></tr>`; }).join("") +
+      `<tr><td style="font-weight:800;border-top:1px solid #cbd5e1">合計</td><td style="text-align:right;font-weight:900;border-top:1px solid #cbd5e1;padding-left:14px">${nf(tot)}</td></tr></tbody></table>`;
   }
   async function pickBins(id, u, ln){
     if (!ln) return;
@@ -7157,7 +7157,6 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (old){ old.remove(); return; }
     const b = document.createElement("div"); b.className = "pb"; ln.after(b);
     b.innerHTML = toteRodeo(id);
-    const fb = b.querySelector("[data-fbin]"); if (fb) fb.onclick = ev => { ev.stopPropagation(); pickBinsFcr(id, u, b); };
   }
   async function pickBinsFcr(id, u, b){
     const fb = b.querySelector("[data-fbin]"); if (fb) fb.remove();
