@@ -6160,6 +6160,14 @@ window.PKL = (function(){
   // 盤面の札は名字だけ（「野間 康人」→「野間」。空白のない名前は4文字まで、それより長ければ先頭3文字）。フルネームはカーソルで
   const sei = n => { const t = String(n || "").trim(); const m = t.split(/[\s　]+/); if (m.length > 1 && m[0]) return m[0]; return t.length > 4 ? t.slice(0, 3) : t; };
   /* ---------- 集計 ---------- */
+  // NonPick の個数：Rodeo の残りのビン（rodeoBins）の区分が NonPick のもの。フロア・ゾーン・選んでいる CPT で数える
+  function npOf(f, z, cpt){
+    if (!rbins || !rbins.items) return 0;
+    const fn = f.replace("F", ""), zk = ("p" + fn + "-" + z).toLowerCase();
+    return (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).map(x => Array.isArray(x) ? x : Object.values(x))
+      .filter(x => Number(x[4]) === 2 && (String(x[1]).match(/^P-(\d+)-/i) || [])[1] === fn && aKey(x[2]) === zk && inCpt({t: Number(x[0]) || 0}, cpt))
+      .reduce((s, x) => s + (Number(x[3]) || 1), 0);
+  }
   function build(){
     rebuild();
     const cpt = curCpts(), now = Date.now();
@@ -6194,7 +6202,8 @@ window.PKL = (function(){
         // 予約：FC Eligibility でこのゾーンの Pick Area が付いていて、Picking Console で今ピック中（Active）の人。今いる・付与のある人は除く
         const zk = "p" + f.replace("F", "") + "-" + z.toLowerCase();
         const res = od ? reservedFor(f, zk, q) : [];   // オーダーのあるロケだけ。札は出さず「予約 ○人」だけ
-        cells[z] = {z, od, as, un: Math.max(0, od - as), ps, res};
+        const np = od ? npOf(f, z, cpt) : 0;   // NonPick（Pick できない）の個数
+        cells[z] = {z, od, as, un: Math.max(0, od - as), ps, res, np};
       });
       const V = Object.values(cells), names = new Set(); V.forEach(C => C.ps.forEach(p => { if (!p.res) names.add(p.u); }));
       F[f] = {cells, od: V.reduce((s, C) => s + C.od, 0), as: V.reduce((s, C) => s + C.as, 0), un: V.reduce((s, C) => s + C.un, 0), n: names.size};
@@ -6277,6 +6286,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .c.zero .v{color:#cbd5e1}
 #pklModal .c .gb{height:7px;border-radius:4px;background:#fecaca;overflow:hidden}
 #pklModal .c .gb.z{visibility:hidden}
+#pklModal .c .v.np{color:#94a3b8 !important}
+#pklModal .c .gb.npb{background:#e2e8f0}
+#pklModal .c .npt{font-style:normal;color:#64748b;font-weight:700}
 #pklModal .c .gl.sp{visibility:hidden}
 #pklModal .c .gl{height:15px;line-height:15px;flex:none}
 #pklModal .c .gb{flex:none}
@@ -6318,7 +6330,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     return m;
   }
   const isOpen = () => { const m = document.getElementById("pklModal"); return !!(m && m.classList.contains("open")); };
-  function open(){ css(); modal().classList.add("open"); loadRadio(); paint(); }
+  let binT = 0;
+  function open(){ css(); modal().classList.add("open"); loadRadio(); paint();
+    // NonPick を出すため、開いている間は Rodeo の残りのビンも1分ごとに読む
+    const lb = () => { const m = document.getElementById("pklModal"); if (!m || !m.classList.contains("open")) { clearInterval(binT); binT = 0; return; } ensure(["rodeoBins"]).then(paint, () => {}); };
+    lb(); clearInterval(binT); binT = setInterval(lb, 60000); }
   function close(){ const m = document.getElementById("pklModal"); if (m) m.classList.remove("open"); }
 
   function liveAge(){ return live && live.at ? Math.floor((Date.now() - live.at) / 60000) : null; }
@@ -6374,10 +6390,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         const has = C.ps.length > 0, lvl = C.od >= 12 ? "o3" : C.od >= 6 ? "o2" : C.od ? "o1" : "";
         const area = "p" + f.replace("F", "") + "-" + z.toLowerCase();
         h += `<div class="c ${has ? "has" : lvl}" data-cell="${esc([f, key, area, klabel, C.od].join("|"))}" title="${esc(f + "・" + z)}　押すと付与先・未付与の詳細">` +
-          `<div class="t"><span class="zn">${esc(z)}</span><span class="v">${nf(C.od)}</span></div>` +
+          `<div class="t"><span class="zn">${esc(z)}</span><span class="v${C.od && C.np >= C.od ? " np" : ""}"${C.np ? ` title="NonPick ${C.np}（Pick できない）"` : ""}>${nf(C.od)}</span></div>` +
           // バーは全部のマスに出す：薄い赤＝未付与、薄い青＝付与済み（残りが0のマスは灰色の空のバー）
-          `<div class="gb${C.od ? "" : " z"}">${C.od ? `<i style="width:${Math.min(100, C.as / C.od * 100).toFixed(1)}%"></i>` : ""}</div>` +
-          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.un ? "未付与 " + nf(C.un) : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
+          `<div class="gb${C.od ? (C.np >= C.od ? " npb" : "") : " z"}">${C.od ? `<i style="width:${Math.min(100, C.as / C.od * 100).toFixed(1)}%"></i>` : ""}</div>` +
+          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.np >= C.od ? `<i class="npt">NonPick ${nf(C.np)}</i>` : C.un ? "未付与 " + nf(C.un) + (C.np ? `<i class="npt">（NP ${nf(C.np)}）</i>` : "") : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
           `<div class="pp">${has ? C.ps.map(p => {
               const tg = "";
               const cls = !p.a ? "stop" : p.here ? "" : "away";
@@ -6387,7 +6403,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
               // その人の Pick の進み（詳細画面と同じ Pick済み／指示）を名前の下に細いバーで
               const G = live && live.pg && live.pg[p.u], pr = G && G.t ? Math.min(1, G.d / G.t) : null;
               return `<span class="p ${cls}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}${G && G.t ? `\nPick ${G.d}/${G.t}` : ""}"><span class="nm">${esc(sei(p.name))}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
-            }).join("") : (C.od && !(C.res || []).length ? `<span class="no">誰もいない</span>` : "")}` +
+            }).join("") : (C.od && !(C.res || []).length && C.np < C.od ? `<span class="no">誰もいない</span>` : "")}` +
             ((C.res || []).length ? `<span class="rsv" title="${esc("FC Eligibility で付与（予約）：" + C.res.map(u => jpName(u, {n: u})).join("・") + "\n押すと名前を表示")}"><span>予約</span><b>${C.res.length}人</b></span>` : "") + `</div></div>`;
       });
       h += `</div>`;
