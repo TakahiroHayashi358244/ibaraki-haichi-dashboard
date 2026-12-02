@@ -6161,6 +6161,13 @@ window.PKL = (function(){
   const sei = n => { const t = String(n || "").trim(); const m = t.split(/[\s　]+/); if (m.length > 1 && m[0]) return m[0]; return t.length > 4 ? t.slice(0, 3) : t; };
   /* ---------- 集計 ---------- */
   // NonPick の個数：Rodeo の残りのビン（rodeoBins）の区分が NonPick のもの。フロア・ゾーン・選んでいる CPT で数える
+  // 次のロケが予約済みか：FC Eligibility の Pick Area に、今いるゾーン以外が付いている
+  function hasRes(u){
+    if (!elig || !elig.by || Date.now() - (elig.at || 0) > 6 * 3600000) return false;
+    const A = elig.by[u]; if (!A) return false;
+    const P0 = (live && live.pickers || {})[u] || {}, cur = P0.f ? ("p" + String(P0.f).replace("F", "") + "-" + String(P0.z || "").toLowerCase()) : "";
+    return (Array.isArray(A) ? A : Object.values(A)).some(x => aKey(x) && aKey(x) !== cur);
+  }
   function npOf(f, z, cpt){
     if (!rbins || !rbins.items) return 0;
     const fn = f.replace("F", ""), zk = ("p" + fn + "-" + z).toLowerCase();
@@ -6410,7 +6417,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
               const G = live && live.pg && live.pg[p.u], pr = G && G.t ? Math.min(1, G.d / G.t) : null;
               // 点滅：15分以上 Pick が進んでいない（赤）／残り10個を切った（青）
               const P0 = (live && live.pickers || {})[p.u] || {}, left = all != null ? all : allQ(p.u);
-              const blink = left > 0 && P0.t && Date.now() - P0.t >= 15 * 60000 ? " bk-r" : left > 0 && left < 10 ? " bk-b" : "";
+              // 青は残り5個を切った人。ただし次のロケが予約済み（FC Eligibility で今のゾーン以外が付いている）の人は除く
+              const blink = left > 0 && P0.t && Date.now() - P0.t >= 15 * 60000 ? " bk-r" : left > 0 && left < 5 && !hasRes(p.u) ? " bk-b" : "";
               return `<span class="p ${cls}${blink}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}${G && G.t ? `\nPick ${G.d}/${G.t}` : ""}"><span class="nm">${esc(sei(p.name))}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
             }).join("") : (C.od && !(C.res || []).length && C.np < C.od ? `<span class="no">誰もいない</span>` : "")}` +
             ((C.res || []).length ? `<span class="rsv" title="${esc("FC Eligibility で付与（予約）：" + C.res.map(u => jpName(u, {n: u})).join("・") + "\n押すと名前を表示")}"><span>予約</span><b>${C.res.length}人</b></span>` : "") + `</div></div>`;
