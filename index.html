@@ -7138,17 +7138,36 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     }, () => { x.innerHTML = lines || `<div class="nd">記録なし</div>`; bind(); });
   }
   // Pick した BIN：FC リサーチの在庫履歴で、このトートの今の中身のうち、その人が入れた行（旧ビン＝ピックした BIN）
+  // 名前を押したとき：まず Rodeo のデータ（手元にある）でこのトートの中身を CPT ごとの個数ですぐ出す。BIN は「BIN を調べる」で FC リサーチへ
+  function toteRodeo(id){
+    const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], now = Date.now(), m = {};
+    (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => String(x[1]) === id).forEach(x => {
+      const t = Number(x[0]) || 0, k = t, o = m[k] || (m[k] = {t, q: 0, dw: x[4] || "", pp: x[5] || "", wp: new Set()}); o.q += Number(x[3]) || 1; if (x[6]) o.wp.add(String(x[6])); });
+    const L = Object.values(m).sort((a, b) => a.t - b.t);
+    if (!L.length) return `<div class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</div>`;
+    const WP = {I: "Pick中", T: "移動中", D: "到着"}, tot = L.reduce((s2, o) => s2 + o.q, 0);
+    return `<table><thead><tr><th>CPT</th><th style="text-align:right">個数</th><th>Rodeo の状態</th><th>Dwell</th><th>Process Path</th></tr></thead><tbody>` +
+      L.map(o => { const ov = !o.t || o.t < now, d = o.t ? new Date(o.t) : null;
+        return `<tr><td style="${ov ? "color:#dc2626;font-weight:800" : ""}">${!o.t ? "超過" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(o.t)}${ov && o.t ? "（超過）" : ""}</td><td style="text-align:right;font-weight:800">${nf(o.q)}</td><td>${[...o.wp].map(w => WP[w] || w).join("・")}</td><td>${esc(o.dw)}</td><td>${esc(o.pp)}</td></tr>`; }).join("") +
+      `</tbody></table><div class="nd" style="margin-top:2px">計 ${nf(tot)}個（Rodeo）　<a class="pu" data-fbin>BIN を調べる（FC リサーチ・少し時間がかかります）</a></div>`;
+  }
   async function pickBins(id, u, ln){
     if (!ln) return;
     const old = ln.nextElementSibling && ln.nextElementSibling.classList.contains("pb") ? ln.nextElementSibling : null;
     if (old){ old.remove(); return; }
-    const b = document.createElement("div"); b.className = "pb"; b.textContent = "FC リサーチで確認中…"; ln.after(b);
+    const b = document.createElement("div"); b.className = "pb"; ln.after(b);
+    b.innerHTML = toteRodeo(id);
+    const fb = b.querySelector("[data-fbin]"); if (fb) fb.onclick = ev => { ev.stopPropagation(); pickBinsFcr(id, u, b); };
+  }
+  async function pickBinsFcr(id, u, b){
+    const fb = b.querySelector("[data-fbin]"); if (fb) fb.remove();
+    const box = document.createElement("div"); box.style.marginTop = "6px"; box.innerHTML = `<div class="nd" style="color:#b45309;font-weight:800">FC リサーチで確認中…</div>`; b.appendChild(box);
     try {
-      const H = await fcrOf([id], {maxAge: 60000}), rows = H[fKey(id)] || (fcrCache[fKey(id)] || {}).rows || [];
+      const H = await fcrOf([id], {maxAge: 60000, lane: "f"}), rows = H[fKey(id)] || (fcrCache[fKey(id)] || {}).rows || [];
       const P = toteCycle(id, rows).picks.filter(r => String(r.u) === String(u)).sort((a, c) => a.d < c.d ? -1 : 1);
       if (!P.length){
         const o = await toteRec(id).catch(() => null);
-        b.innerHTML = o && (o.l || o.as || o.pa) ? `<div class="nd">FC リサーチに記録がまだありません。Picking Console：エリア ${esc(String(o.as || o.pa || "").split(",").filter(Boolean).join("・") || "-")}${o.l ? `　最後のロケ <span class="bn">${esc(o.l)}</span>` : ""}</div>` : `<div class="nd">記録がありません</div>`;
+        box.innerHTML = o && (o.l || o.as || o.pa) ? `<div class="nd">FC リサーチに記録がまだありません。Picking Console：エリア ${esc(String(o.as || o.pa || "").split(",").filter(Boolean).join("・") || "-")}${o.l ? `　最後のロケ <span class="bn">${esc(o.l)}</span>` : ""}</div>` : `<div class="nd">記録がありません</div>`;
         return;
       }
       const area = bn => { const m = String(bn || "").match(/^P-(\d+)-([A-Z])/i); return m ? `${m[1]}F-${m[2].toUpperCase()}` : ""; };
@@ -7157,10 +7176,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       P.forEach(r => { const k = (r.ob || "") + "|" + (r.fn || ""), g = G.get(k) || {ob: r.ob, fn: r.fn, a: r.d, b: r.d, q: 0}; g.q += Number(r.q) || 1; if (r.d < g.a) g.a = r.d; if (r.d > g.b) g.b = r.d; G.set(k, g); });
       const L = [...G.values()].sort((x, y) => x.a < y.a ? -1 : 1), q = L.reduce((s, g) => s + g.q, 0);
       const tm = g => hmS(g.a) + (hmS(g.b) !== hmS(g.a) ? "〜" + hmS(g.b) : "");
-      b.innerHTML = `<table><thead><tr><th>時刻</th><th>エリア</th><th>BIN</th><th>FN SKU</th><th style="text-align:right">個数</th></tr></thead><tbody>` +
+      box.innerHTML = `<table><thead><tr><th>時刻</th><th>エリア</th><th>BIN</th><th>FN SKU</th><th style="text-align:right">個数</th></tr></thead><tbody>` +
         L.map(g => `<tr><td>${esc(tm(g))}</td><td>${esc(area(g.ob))}</td><td class="bn">${esc(g.ob || "")}</td><td class="bn">${esc(g.fn || "")}</td><td style="text-align:right;font-weight:800">${nf(g.q)}</td></tr>`).join("") +
         `</tbody></table><div class="nd" style="margin-top:2px">計 ${nf(q)}個・${L.length}か所</div>`;
-    } catch (e){ b.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
+    } catch (e){ box.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
   }
   // ---- マスタPCの Rodeo 画面に頼む（押したときだけ）。rodeoReq/<PC> に書き、rodeoRes/<PC> の返事を待つ ----
   // 依頼の口（lane）ごとに順番待ち。逆引きは別の口（rodeoReq/<PC>_f）を使い、Pack の確認の後ろで待たないようにする
@@ -7200,7 +7219,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     // 1回20件（sheetsync-27 以降）。古い版は10件しか返さないので、そのときだけ残りを聞き直す
     const queue = fresh.concat(stale), total = queue.length; let done = 0;
     while (queue.length){
-      const part = queue.splice(0, 20), v = await ask({kind: "fcr", ids: part});
+      const part = queue.splice(0, 20), v = await ask({kind: "fcr", ids: part}, 40000, o.lane);
       if (v.err && !v.fcr) throw new Error(v.err);
       const F = v.fcr || {};
       Object.entries(F).forEach(([k, rows]) => { const L = fcrTrim(rows ? (Array.isArray(rows) ? rows : Object.values(rows)) : []); fcrCache[k] = {at: Date.now(), rows: L}; out[k] = L; });
