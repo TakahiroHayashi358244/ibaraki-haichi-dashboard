@@ -6364,6 +6364,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .k span{font-size:13.5px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #pklModal .k b{flex:none;font-size:36px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
 #pklModal .k b small{font-size:17px;margin-left:3px}
+#pklModal .k .kv{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+#pklModal .k .knp{font-size:12px;font-weight:800;color:#64748b;margin-top:2px;white-space:nowrap}
 #pklModal .k.kp b{color:#0e7490}#pklModal .k.ng b{color:#dc2626}#pklModal .k.wn b{color:#c2410c}
 #pklModal .board{margin-top:10px;background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,.15);padding:10px 12px 10px}
 #pklModal .gh,#pklModal .gr{display:grid;grid-template-columns:140px repeat(var(--nc),minmax(0,1fr));gap:6px}
@@ -6493,10 +6495,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 
     if (!live){ bd.innerHTML = `<div class="msg">Picking Console からのデータを待っています。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div>`; return; }
     const lbl = B.cpt ? B.cpt.map(x => x.label).join("・") + " のオーダー" : "全CPTのオーダー";
+    // 未付与は NonPick（Pick できない）を除いた数を大きく、NonPick は下に小さく
+    const unNp = FLOORS.reduce((s, f) => s + B.cols.reduce((t, z) => { const C = B.F[f] && B.F[f].cells[z]; return t + (C ? Math.min(C.np || 0, C.un || 0) : 0); }, 0), 0);
+    const unOk = Math.max(0, B.un - unNp);
     let h = `<div class="fitw"><div class="kpis">
       <div class="k ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>${esc(lbl)}</span><b>${nf(B.od)}</b></div>
       <div class="k kp ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
-      <div class="k ovk${B.un ? " ng" : ""}" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>未付与</span><b>${nf(B.un)}</b></div>
+      <div class="k ovk${unOk ? " ng" : ""}" data-ov title="押すと全フロアの付与済み・未付与の一覧${unNp ? `\n未付与 ${nf(B.un)}（うち NonPick ${nf(unNp)}）` : ""}"><span>未付与</span><div class="kv"><b>${nf(unOk)}</b>${unNp ? `<small class="knp">NonPick ${nf(unNp)}個</small>` : ""}</div></div>
       <div class="k"><span>ピック中の人</span><b>${B.n}<small>人</small></b></div></div>`;
     const allQ = u => ((live && live.sc) || []).filter(r => r.u === u).reduce((s, r) => s + (r.q || 0), 0);
     const key = B.cpt ? B.cpt.map(x => String(x.t)).join(",") : "all", klabel = B.cpt ? B.cpt.map(x => x.label).join("・") : "全CPT";
@@ -6950,9 +6955,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       setTimeout(() => r.set(r.rRef("rodeoRes/" + myPc), null).catch(() => {}), 0);
       const b = document.getElementById("pkItemsBody"); if (!b) return;
       const L = v.items ? (Array.isArray(v.items) ? v.items : Object.values(v.items)) : [];
-      b.innerHTML = `<div class="note">${hm(v.at)} に Rodeo から取得（${esc(v.sender || "")}）　<button type="button" class="pk-load" data-load>もう一度読む</button></div>` + (v.err ? `<div class="note" style="color:#dc2626">一部読めませんでした：${esc(v.err)}</div>` : "") + itemRows(L);
+      b.innerHTML = `<div class="note">${hm(v.at)} に Rodeo から取得（${esc(v.sender || "")}）</div>` + (v.err ? `<div class="note" style="color:#dc2626">一部読めませんでした：${esc(v.err)}</div>` : "") + itemRows(L);
     });
-    itemTimer = setTimeout(() => { const b = document.getElementById("pkItemsBody"); if (b && /読み込み中/.test(b.textContent)) b.innerHTML = `<div class="note" style="color:#dc2626">返事がありません。マスタPCで Rodeo の ExSD 画面（sheetsync-22 以降）が開いているか確認してください。　<button type="button" class="pk-load" data-load>もう一度読む</button></div>`; }, 25000);
+    itemTimer = setTimeout(() => { const b = document.getElementById("pkItemsBody"); if (b && /読み込み中/.test(b.textContent)) b.innerHTML = `<div class="note" style="color:#dc2626">返事がありません。マスタPCで Rodeo の ExSD 画面（sheetsync-22 以降）が開いているか確認してください。</div>`; }, 25000);
     r.set(r.rRef("rodeoReq/" + myPc), {rid, at: Date.now(), v: 2, bins: itemReq.bins.slice(0, 300), ts: itemReq.ts}).catch(e => { body.innerHTML = `<div class="note" style="color:#dc2626">依頼を書き込めませんでした（${esc(e.message || e)}）</div>`; });
   }
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pklDrill [data-load]")) loadItems(); });
