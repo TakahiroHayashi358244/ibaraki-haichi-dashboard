@@ -6051,6 +6051,9 @@ window.PKL = (function(){
   async function ensure(keys, force){
     await Promise.all(keys.map(async k => {
       if (!force && fetched[k] && Date.now() - fetched[k] < 20000) return;
+      // 通信量を減らす：前回読んだ分があれば、まず更新時刻（at）だけ読み、変わっていなければ中身は読まない
+      const cur = k === "rodeoBins" ? rbins : k === "rodeoIssues" ? rissues : k === "rodeoTotes" ? rtotes : null;
+      if (cur && cur.at){ const at = await once(k + "/at"); if (at && at === cur.at){ fetched[k] = Date.now(); return; } }
       const v = await once(k); fetched[k] = Date.now();
       if (k === "rodeoBins") rbins = v; else if (k === "rodeoIssues") rissues = v; else if (k === "rodeoTotes") rtotes = v;
     }));
@@ -6346,8 +6349,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   let binT = 0;
   function open(){ css(); modal().classList.add("open"); loadRadio(); paint();
     // NonPick を出すため、開いている間は Rodeo の残りのビンも1分ごとに読む
-    const lb = () => { const m = document.getElementById("pklModal"); if (!m || !m.classList.contains("open")) { clearInterval(binT); binT = 0; return; } ensure(["rodeoBins"]).then(paint, () => {}); };
-    lb(); clearInterval(binT); binT = setInterval(lb, 60000); }
+    const lb = () => { const m = document.getElementById("pklModal"); if (!m || !m.classList.contains("open")) { clearInterval(binT); binT = 0; return; } if (document.hidden) return; ensure(["rodeoBins"]).then(paint, () => {}); };
+    lb(); clearInterval(binT); binT = setInterval(lb, 60000); binLb = lb; }
+  let binLb = null;
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && binT && binLb) binLb(); });
   function close(){ const m = document.getElementById("pklModal"); if (m) m.classList.remove("open"); }
 
   function liveAge(){ return live && live.at ? Math.floor((Date.now() - live.at) / 60000) : null; }
@@ -6706,15 +6711,17 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     body.innerHTML = `<div class="note">読み込み中…（マスタPCの Rodeo 画面が商品リストを読んでいます。数秒〜20秒ほど）</div>`;
     if (itemOff) { try { itemOff(); } catch (e) {} itemOff = null; }
     clearTimeout(itemTimer);
+    r.set(r.rRef("rodeoRes/" + myPc), null).catch(() => {});
     itemOff = r.onValue(r.rRef("rodeoRes/" + myPc), s => {
       const v = s.val(); if (!v || v.rid !== rid) return;
       clearTimeout(itemTimer); if (itemOff) { try { itemOff(); } catch (e) {} itemOff = null; }
+      setTimeout(() => r.set(r.rRef("rodeoRes/" + myPc), null).catch(() => {}), 0);
       const b = document.getElementById("pkItemsBody"); if (!b) return;
       const L = v.items ? (Array.isArray(v.items) ? v.items : Object.values(v.items)) : [];
       b.innerHTML = `<div class="note">${hm(v.at)} に Rodeo から取得（${esc(v.sender || "")}）　<button type="button" class="pk-load" data-load>もう一度読む</button></div>` + (v.err ? `<div class="note" style="color:#dc2626">一部読めませんでした：${esc(v.err)}</div>` : "") + itemRows(L);
     });
     itemTimer = setTimeout(() => { const b = document.getElementById("pkItemsBody"); if (b && /読み込み中/.test(b.textContent)) b.innerHTML = `<div class="note" style="color:#dc2626">返事がありません。マスタPCで Rodeo の ExSD 画面（sheetsync-22 以降）が開いているか確認してください。　<button type="button" class="pk-load" data-load>もう一度読む</button></div>`; }, 25000);
-    r.set(r.rRef("rodeoReq/" + myPc), {rid, at: Date.now(), bins: itemReq.bins.slice(0, 300), ts: itemReq.ts}).catch(e => { body.innerHTML = `<div class="note" style="color:#dc2626">依頼を書き込めませんでした（${esc(e.message || e)}）</div>`; });
+    r.set(r.rRef("rodeoReq/" + myPc), {rid, at: Date.now(), v: 2, bins: itemReq.bins.slice(0, 300), ts: itemReq.ts}).catch(e => { body.innerHTML = `<div class="note" style="color:#dc2626">依頼を書き込めませんでした（${esc(e.message || e)}）</div>`; });
   }
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pklDrill [data-load]")) loadItems(); });
   // CPT ボタンは横1列。はみ出す分は「以降○件」にまとめる（押すと全部出す）
@@ -7197,7 +7204,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const tm = setTimeout(() => { try { off && off(); } catch (e) {} ng(new Error("返事がありません（マスタPCで Rodeo の ExSD 画面・sheetsync-27 以降が開いているか確認してください）")); }, ms || 40000);
       off = r.onValue(resRef, s => { const v = s.val(); if (!v || v.rid !== rid) return; clearTimeout(tm);
         setTimeout(() => { try { off && off(); } catch (e) {} r.set(resRef, null).catch(() => {}); }, 0); ok(v); });
-      r.set(r.rRef("rodeoReq/" + slot), Object.assign({rid, at: Date.now()}, payload)).catch(e => { clearTimeout(tm); ng(e); });
+      r.set(r.rRef("rodeoReq/" + slot), Object.assign({rid, at: Date.now(), v: 2}, payload)).catch(e => { clearTimeout(tm); ng(e); });
     });
     const ch = askChains[slot] || Promise.resolve();
     const p = ch.then(run, run); askChains[slot] = p.catch(() => {}); return p;
