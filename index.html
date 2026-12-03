@@ -6732,6 +6732,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const age = liveAge(), stale = age == null || age >= STALE_MIN, pk = (live && live.pickers) || {};
     // CPT の選択ボタン（Pick状況の盤面と同じ選択。複数選べる・もう一度押すと外す）
     const CL = cptList();
+    const npAll = FLOORS.reduce((s, f) => s + npFl(B.F[f]), 0);   // 未付与は NonPick を除いた数を大きく（使う前に数える）
     const ovChips = `<div class="ovc">${CL.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-oc="${x.t}">${esc(x.label)}</span>`).join("")}<span class="chip all${sel.includes("all") ? " on" : ""}" data-oc="all">全CPT</span>${mulBtn("chip mul", 'data-oc="mul"')}</div>`;
     let h = `<div class="dk ov"><div class="dh"><h3>全フロアの付与済み・未付与</h3>${ovChips}${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     h += `<div class="tiles"><div class="t"><div class="l">オーダー</div><div class="v">${nf(B.od)}</div></div>
@@ -6740,7 +6741,6 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       <div class="t"><div class="l">ピック中の人</div><div class="v">${nf(B.n)}<small>人</small></div></div></div>`;
     const zOf = (a, bin) => String(a || "").replace(/^p\d+-/i, "").toUpperCase() || ((String(bin || "").match(/^P-\d+-([A-Z]+)/i) || [])[1] || "").toUpperCase();
     const many = !B.cpt || B.cpt.length > 1;
-    const npAll = FLOORS.reduce((s, f) => s + npFl(B.F[f]), 0);   // 未付与は NonPick を除いた数を大きく
     h += `<div class="ovg">` + FLOORS.map(f => {
       const X = B.F[f] || {od: 0, as: 0, un: 0, n: 0}, npF = npFl(X);
       // 付与済み：このフロア・選んだ CPT の指示がスキャナーに入っている人
