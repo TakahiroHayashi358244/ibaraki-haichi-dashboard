@@ -6647,6 +6647,14 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const s = document.createElement("style"); s.id = "pklOvCss";
     s.textContent = `
 #pklDrill .dk.ov{width:min(1640px,100%)}
+#pklDrill .dk.ov .dh{flex-wrap:wrap;row-gap:6px}
+#pklDrill .dk.ov .dh h3{white-space:nowrap}
+#pklDrill .ovc{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#pklDrill .ovc .chip{flex:none;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
+#pklDrill .ovc .chip:hover{border-color:#2563eb}
+#pklDrill .ovc .chip.past{color:#dc2626}
+#pklDrill .ovc .chip.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
+#pklDrill .ovc .chip.all{margin-left:4px}
 #pklDrill .ovg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;padding:4px 16px 16px}
 #pklDrill .ovf{border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
 #pklDrill .ovh{display:flex;align-items:center;gap:8px;color:#fff;padding:7px 10px;cursor:pointer}
@@ -6686,7 +6694,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const old = el.querySelector(".dk"); if (!first && !(old && old.classList.contains("ov"))) return;
     const st = old ? old.scrollTop : 0, now = Date.now();
     const age = liveAge(), stale = age == null || age >= STALE_MIN, pk = (live && live.pickers) || {};
-    let h = `<div class="dk ov"><div class="dh"><h3>${esc(klabel)}　全フロアの付与済み・未付与</h3>${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
+    // CPT の選択ボタン（Pick状況の盤面と同じ選択。複数選べる・もう一度押すと外す）
+    const CL = cptList();
+    const ovChips = `<div class="ovc">${CL.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-oc="${x.t}">${esc(x.label)}</span>`).join("")}<span class="chip all${sel.includes("all") ? " on" : ""}" data-oc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>`;
+    let h = `<div class="dk ov"><div class="dh"><h3>全フロアの付与済み・未付与</h3>${ovChips}${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     h += `<div class="tiles"><div class="t"><div class="l">オーダー</div><div class="v">${nf(B.od)}</div></div>
       <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(B.as)}</div></div>
       <div class="t un${B.un ? " ng" : ""}"><div class="l">未付与</div><div class="v">${nf(B.un)}</div></div>
@@ -6724,6 +6735,12 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     }).join("") + `</div></div>`;
     el.innerHTML = h;
     const dk = el.querySelector(".dk"); if (dk) dk.scrollTop = st;
+    el.querySelectorAll("[data-oc]").forEach(c => c.onclick = () => {
+      const k = c.dataset.oc;
+      if (k === "all") sel = ["all"];
+      else { sel = sel.filter(x => x !== "all"); sel = sel.includes(k) ? sel.filter(x => x !== k) : sel.concat(k); }
+      paint();   // 盤面を描き直すと、開いている一覧も新しい CPT で描き直す（paintModal → overview0）
+    });
     el.querySelectorAll("[data-ovf]").forEach(c => c.onclick = () => { const f = c.dataset.ovf, X = B.F[f] || {}; drill(f, key, "", klabel, X.od || 0); });
   }
   function drill(f, key, area, label, v){ liveOn(); ensure(["rodeoBins"]).then(() => drill0(f, key, area, label, v)); }
