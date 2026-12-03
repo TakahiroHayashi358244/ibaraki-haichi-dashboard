@@ -6605,9 +6605,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .pi-c{background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}
 #pklDrill .pi-c b{font-size:14px}
 #pklDrill .pi-c.ov{background:#fee2e2;border-color:#fecaca;color:#991b1b}
-#pklDrill .pi-g{display:flex;align-items:center;gap:8px;min-width:300px}
+#pklDrill .pi-g{display:flex;align-items:center;gap:8px;min-width:0}
 #pklDrill .pi-g .pi-n{min-width:0;margin-right:0}#pklDrill .pi-n small{font-size:15px;color:#64748b;font-weight:800;margin-left:1px}
-#pklDrill .pi-bar{flex:1;height:12px;background:#e2e8f0;border-radius:6px;overflow:hidden;min-width:120px}
+#pklDrill .pi-bar{flex:none;width:180px;height:12px;background:#e2e8f0;border-radius:6px;overflow:hidden}
 #pklDrill .pi-bar i{display:block;height:100%;background:#1d4ed8;border-radius:6px}
 #pklDrill .pi-pc{font-size:14px;font-weight:900;color:#1d4ed8;min-width:40px;text-align:right}
 #pklDrill .pi-q{font-size:11.5px;color:#475569;display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin-top:1px}
@@ -6649,7 +6649,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .t.un small{font-size:10px;color:#94a3b8}
 #pklDrill h4{margin:6px 16px 4px;font-size:13px;color:#334155}
 #pklDrill table{width:calc(100% - 32px);margin:0 16px 10px;border-collapse:collapse;font-size:13px}
-#pklDrill th{background:#f1f5f9;color:#475569;font-size:11px;font-weight:800;text-align:left;padding:6px 8px;border-bottom:1px solid #e5e7eb}
+#pklDrill th{background:#f1f5f9;color:#475569;font-size:11px;font-weight:800;text-align:left;padding:6px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;vertical-align:bottom}
+#pklDrill th.num{text-align:right}
+#pklDrill td.c{white-space:nowrap}
 #pklDrill td{padding:6px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top}
 #pklDrill td.n{font-weight:700;min-width:170px}
 #pklDrill td.n .nm{white-space:nowrap;font-size:14px}
@@ -6886,11 +6888,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         R0.map(u => { const p = pk[u] || {}; return `<span class="rsvp"><b>${esc(jpName(u, p))}</b><small>今 ${esc(p.f ? p.f + "-" + p.z : "-")}</small>${allQ0(u) ? `<small>Pick指示 ${nf(allQ0(u))}</small>` : ""}</span>`; }).join("") + `</div>`; } }
     h += `<h4>付与されている人（このピックがスキャナーに入っている人）</h4>`;
     h += asg.length
-      ? `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示</small></th><th style="text-align:right;color:#64748b">うち この分</th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
+      ? `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示</small></th><th class="num" style="color:#64748b" title="このマス・選んだ CPT の分">この分</th><th title="今使っているコンテナ">コンテナ</th><th>今いる場所</th><th>状態</th><th>配置</th>${!a ? "<th>エリア別</th>" : ""}</tr></thead><tbody>${asg.map(x => row(x.u, x.q, x.areas)).join("")}</tbody></table>`
       : `<div class="note">まだ誰にも付与されていません。</div>`;
     if (here.length){
       h += `<h4>${a ? "このエリア" : f ? "このフロア" : ""}にいる人・ほかのCPTの指示がある人（このCPTの付与はなし）</h4>`;
-      h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示</small></th><th>コンテナ（今使っている）</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
+      h += `<table><thead><tr><th>名前</th><th title="Picking Console のスキャナー内（全CPT・全エリア）">Pick指示（全部）<small style="font-weight:400;color:#64748b">　Pick済み／指示</small></th><th title="今使っているコンテナ">コンテナ</th><th>今いる場所</th><th>状態</th><th>配置</th></tr></thead><tbody>${here.map(p => row(p.u, null, null)).join("")}</tbody></table>`;
     }
     // 付与されている人を上に、未付与の内訳はその下
     h += unBlock(f, key, a, sc, pk);
