@@ -6109,7 +6109,7 @@ window.ODR = (function(){
 <script>
 /* =================================================================
    直近CPTのピック状況（Picking Console 連携）2026-11-30
-   ・Picking Console の Tampermonkey「Picking Console Sync」が、Firebase の pickLive に1分ごとに書く
+   ・Picking Console の Tampermonkey「Picking Console Sync」が、Firebase の pickLive に書く（v1.6 から20秒ごと・変わった人の分だけ）
        pickers … ピッカーごと：今のエリア（f・z）・ロケ・コンテナ・Active・そのゾーンに入った時刻（since）
        sc      … スキャナー内のピック（ピッカー × エリア × ExSD ごとの数量）
    ・C4（階層別オーダー）の CPT 別オーダー数と並べて、フロア → ゾーン → 人 で表示する
@@ -6449,8 +6449,16 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   //   ヘッダーの「Pick人数」は Picking Console Sync v1.5 が送る小さい pickLiveN（人数だけ）を使う
   let liveOff = null, liveN = null;
   const amLease = () => auto.on && lease && lease.pc === X_PC && Date.now() - lease.at < LEASE_MS + 60000;
-  const needLive = () => isOpen() || !!document.getElementById("pklDrill") || amLease();
-  function liveOn(){ if (liveOff) return; const r = R(); if (!r) return; liveOff = r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); }) || (() => {}); }
+  const needLive = () => ((isOpen() || !!document.getElementById("pklDrill")) && !document.hidden) || amLease();   // 画面が裏のときは受け取らない（担当PCは別）
+  function liveOn(){ if (liveOff) return; const r = R(); if (!r) return; liveOff = r.onValue(r.rRef("pickLive"), s => { live = normLive(s.val()); paint(); }) || (() => {}); }
+  function normLive(v){
+    // Picking Console Sync v1.6 からは sc（スキャナー内）が人ごと {u:[行…]} になり、scb（ビンごと）は送らない → 前の形（配列）に直す
+    if (!v || typeof v !== "object") return v;
+    const o = Object.assign({}, v), arr = x => Array.isArray(x) ? x : x && typeof x === "object" ? Object.values(x) : [];
+    if (o.sc && !Array.isArray(o.sc)) { const rows = []; Object.entries(o.sc).forEach(([u, L]) => arr(L).forEach(r => rows.push(Object.assign({u}, r)))); o.sc = rows; }
+    if (!o.scb && o.pl) { const m = {}; Object.values(o.pl).forEach(L => arr(L).forEach(x0 => { const x = arr(x0), k = x[0] + "|" + x[1]; (m[k] = m[k] || {b: x[0], t: Number(x[1]) || 0, q: 0}).q += Number(x[2]) || 0; })); o.scb = Object.values(m); }
+    return o;
+  }
   function liveCheck(){ if (needLive()) liveOn(); else if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; } }
   // 名前ごとの色（同じ人はどのロケでも同じ色）
   const PAL = ["#2563eb","#db2777","#059669","#7c3aed","#ea580c","#0891b2","#b91c1c","#4d7c0f","#9333ea","#0f766e","#c2410c","#1d4ed8","#be123c","#15803d","#a16207","#6d28d9"];
@@ -7717,7 +7725,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     ready = true;
     // pickLive は必要なときだけ（liveCheck）。人数だけはいつも（数十バイト）
     r.onValue(r.rRef("pickLiveN"), s => { liveN = s.val(); paint(); });
-    liveCheck(); setInterval(liveCheck, 3000);
+    liveCheck(); setInterval(liveCheck, 3000); document.addEventListener("visibilitychange", liveCheck);
     // FC Eligibility で付与されている Pick Area（予約。今のゾーンが終わると切り替わる）。FC Eligibility 氏名表示 v1.1 が送る
     r.onValue(r.rRef("pickElig"), s => { elig = s.val(); paint(); });
     r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
