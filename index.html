@@ -3811,9 +3811,8 @@ header.hcw .toolbar{flex-wrap:wrap!important;row-gap:6px}
   html body #pklModal{padding:8px}
   html body #pklModal .pk{max-height:calc(100vh - 16px)}
   html body #pklModal .hd{flex-wrap:wrap;row-gap:6px;padding:8px 12px}
-  html body #pklModal .hd .chips{order:10;flex:1 1 calc(100% - 100px);flex-wrap:wrap;overflow:visible;row-gap:5px}
-  html body #pklModal .hd .chip.all{order:11;margin-right:0;align-self:flex-start}
-  html body #pklModal .hd .chip.mul{order:12;margin-right:0;align-self:flex-start}
+  html body #pklModal .hd .chips{order:10;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;margin-right:0}
+  html body #pklModal .hd .chip{padding:3px 9px;font-size:12.5px}
   html body #pklModal .hd .clk{margin-left:auto;font-size:24px}
   html body #pklModal .kpis{gap:6px}
   html body #pklModal .k{padding:6px 12px}
@@ -6337,9 +6336,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .pk{background:#cbd5e1;border-radius:12px;width:min(1900px,100%);max-height:calc(100vh - 28px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.4);color:#020617;font-family:"Hiragino Sans","Yu Gothic UI",Meiryo,sans-serif}
 #pklModal .hd{background:#0f172a;color:#fff;padding:8px 16px;display:flex;align-items:center;gap:12px;flex-wrap:nowrap;white-space:nowrap}
 #pklModal .hd h2{font-size:19px;margin:0;font-weight:800;letter-spacing:.02em;flex:none}
-#pklModal .chips{display:flex;gap:5px;flex-wrap:nowrap;flex:0 1 auto;min-width:0;overflow:hidden}
+#pklModal .chips{display:flex;gap:5px;flex-wrap:nowrap;flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;margin-right:auto}
+#pklModal .chips::-webkit-scrollbar{display:none}
 #pklModal .chip.all{margin-right:0}
-#pklModal .chip.mul{margin-right:auto;margin-left:6px;background:transparent;border:1.5px dashed #64748b;color:#cbd5e1;padding:3px 10px;font-size:12px}
+#pklModal .chip.mul{margin-left:6px;background:transparent;border:1.5px dashed #64748b;color:#cbd5e1;padding:3px 10px;font-size:12px}
 #pklModal .chip.mul.on{background:#334155;border-style:solid;border-color:#f59e0b;color:#fbbf24}
 #pklModal .hd .chip{flex:none}
 #pklModal .chip{flex:none;background:#1e293b;border-radius:99px;padding:4px 11px;font-size:13.5px;font-weight:800;color:#e2e8f0;cursor:pointer;white-space:nowrap}
@@ -6476,7 +6476,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     hd.innerHTML =
       `<h2>直近CPTのピック状況</h2>` +
       `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}</span>`).join("")}` +
-      `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all">全CPT</span>` + mulBtn("chip mul", 'data-c="mul"') +
+      `<span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all">全CPT</span>` + mulBtn("chip mul", 'data-c="mul"') + `</div>` +
       `<button class="go" id="pklGoPack" title="Pack待ち（Pick済み・未Pack）のトート一覧へ">Pack待ち ›</button>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
       `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動（Pack は毎時${PACK_MIN}分に確認。翌日分の自動反映の前後${QUIET_MIN}分は止める${quietNow() ? "・今は停止中" : ""}）／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
