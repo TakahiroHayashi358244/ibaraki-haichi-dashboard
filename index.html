@@ -6690,6 +6690,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .ovs h5{margin:0 0 4px;font-size:12px;display:flex;align-items:center;gap:6px}
 #pklDrill .ovs h5 b{font-size:15px}
 #pklDrill .ovs.as h5{color:#1d4ed8}#pklDrill .ovs.un h5{color:#dc2626}
+#pklDrill .ovs h5 .ovpk{font-size:11.5px;font-weight:800;color:#0f766e;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:6px;padding:0 7px;white-space:nowrap}
+#pklDrill .ovs h5 .ovpk b{font-size:14px;color:#047857}
 #pklDrill .ovr{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:2px 0;border-bottom:1px dashed #f1f5f9;white-space:nowrap}
 #pklDrill .ovr:last-child{border-bottom:none}
 #pklDrill .ovr .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;max-width:120px}
@@ -6743,6 +6745,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const pMore = P.length > OV_MAX ? `<div class="ovm">ほか ${P.length - OV_MAX}人（${nf(P.slice(OV_MAX).reduce((s, o) => s + o.q, 0))}個）</div>` : "";
       // 未付与：Rodeo の残りのビンからスキャナー内を引いたもの（NonPick は最後・灰色）
       const BB = binsFor(f, key, "", false);
+      // NonPick（Pick できない）があるときは、Pick できる数を未付与の右に出す
+      const npUn = BB ? BB.filter(o => o.un > 0 && o.cls === 2).reduce((s, o) => s + o.un, 0) : 0;
+      const okUn = BB ? BB.filter(o => o.un > 0 && o.cls !== 2).reduce((s, o) => s + o.un, 0) : 0;
+      const pkTag = npUn ? `<span class="ovpk" title="未付与のうち NonPick ${nf(npUn)}">Pick可能 <b>${nf(okUn)}</b></span>` : "";
       let uHtml;
       if (!BB) uHtml = `<div class="ovn">ビンの情報（Rodeo）を読み込めませんでした</div>`;
       else {
@@ -6756,7 +6762,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       }
       return `<div class="ovf"><div class="ovh" data-ovf="${f}" style="background:${FCOL[f] || "#0f766e"}" title="押すとこのフロアの詳細"><span class="fn">${f}</span><span class="fs">オーダー <b>${nf(X.od)}</b>・${X.n || 0}人<br>付与 <b>${nf(X.as)}</b>・未付与 <b>${nf(X.un)}</b></span></div>` +
         `<div class="ovs as"><h5>付与済み <b>${nf(X.as)}</b>（${P.length}人）</h5>${pRows || `<div class="ovn">付与されている人はいません</div>`}${pMore}</div>` +
-        `<div class="ovs un"><h5>未付与 <b>${nf(X.un)}</b></h5>${uHtml}</div></div>`;
+        `<div class="ovs un"><h5>未付与 <b>${nf(X.un)}</b>${pkTag}</h5>${uHtml}</div></div>`;
     }).join("") + `</div></div>`;
     el.innerHTML = h;
     const dk = el.querySelector(".dk"); if (dk) dk.scrollTop = st;
