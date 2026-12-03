@@ -7138,7 +7138,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (up.length > 7) G.push({key: "future", label: "Future", ts: up.slice(7)});
     return G;
   }
-  function rfTotes(ts, label, v, force){ liveOn(); ensure(["rodeoTotes"], force).then(() => {
+  function rfTotes(ts, label, v, force){ liveOn(); ensure(["rodeoTotes", "rodeoBins"], force).then(() => {
     // 表の数字から開いたとき：その CPT を選んだ状態にする
     if (ts){ const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], G = toteGroups(T0);
       const k = G.filter(g => g.ts.some(t => inTs(t, ts))).map(g => g.key);
@@ -7184,7 +7184,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const tKey = o => o.t === null ? Infinity : o.t;
     const PF = pickFloors(isAll ? null : tsel);
     const pkLine = f => { if (!PF) return ""; const X = PF[f]; if (!X) return `<span class="pk2"><i>未ピック</i> —</span>`;
-      return `<span class="pk2"><i>未ピック</i><b>${nf(X.od)}</b><em>付与 ${nf(X.as)}・<span class="${X.un ? "un" : ""}">未付与 ${nf(X.un)}</span>・${X.n}人</em></span>`; };
+      // NonPick（Pick できない）があるときは未付与の後ろに（NonPick ○）
+      const np = Object.values(X.cells || {}).reduce((s, C) => s + Math.min(C.np || 0, C.un || 0), 0);
+      return `<span class="pk2"><i>未ピック</i><b>${nf(X.od)}</b><em>付与 ${nf(X.as)}・<span class="${X.un ? "un" : ""}">未付与 ${nf(X.un)}</span>${np ? `<span class="npc">（NonPick ${nf(np)}）</span>` : ""}・${X.n}人</em></span>`; };
     const cols = fls.map(f => { const L0 = [...by[f].m.values()].sort((a, b) => tKey(a) - tKey(b) || b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
@@ -7611,6 +7613,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-h .pk2 b{font-size:17px;font-weight:900;color:#0f172a;font-variant-numeric:tabular-nums}
 #pklDrill .tg-h .pk2 em{font-style:normal;font-weight:700;margin-left:auto}
 #pklDrill .tg-h .pk2 .un{color:#dc2626;font-weight:800}
+#pklDrill .tg-h .pk2 .npc{color:#64748b;font-weight:700;font-size:11px}
 #pklDrill .tg-col.z .tg-h > :not(.pk2){opacity:.45}#pklDrill .tg-c .cp{font-style:normal;font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap}#pklDrill .tg-c .cp.red{color:#dc2626;font-weight:800}
 #pklDrill .tg-c .st{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
 #pklDrill .tg-c .st:empty{display:none}
