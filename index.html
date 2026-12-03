@@ -7078,7 +7078,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     catch (e){ if (now && run === packRun) now.insertAdjacentHTML("beforeend", `<span class="nd" style="color:#dc2626">${esc(e.message || e)}</span>`); }
     if (run !== packRun) return;
     packDraw(box, L, fcrCached(ids), "");
-    packTimer = setTimeout(() => { if (document.body.contains(box) && box.querySelector("#pkNow")) packStatus(box, L); }, 60000);
+    // 画面が裏にあるとき（別のタブ・最小化）は読み直さず、表に戻ったときに読む
+    const again = () => { if (!document.body.contains(box) || !box.querySelector("#pkNow")) return;
+      if (document.hidden) { packTimer = setTimeout(again, 15000); return; } packStatus(box, L); };
+    packTimer = setTimeout(again, 60000);
   }
   function packDraw(box, L, H, note){
     const now = box.querySelector("#pkNow");
@@ -7185,12 +7188,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   const askChains = {};
   function ask(payload, ms, lane){
     const slot = myPc + (lane ? "_" + lane : "");
-    const run = () => new Promise((ok, ng) => {
+    // 通信量を減らす：頼む前に前回の返事を消してから見始め（前回分を受け取らない）、受け取ったらすぐ消す
+    const run = () => new Promise(async (ok, ng) => {
       const r = R(); if (!r) return ng(new Error("Firebase に接続していません"));
-      const rid = Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      const rid = Date.now() + "_" + Math.random().toString(36).slice(2, 6), resRef = r.rRef("rodeoRes/" + slot);
+      try { await r.set(resRef, null); } catch (e) { /* 消せなくても続ける */ }
       let off = null;
       const tm = setTimeout(() => { try { off && off(); } catch (e) {} ng(new Error("返事がありません（マスタPCで Rodeo の ExSD 画面・sheetsync-27 以降が開いているか確認してください）")); }, ms || 40000);
-      off = r.onValue(r.rRef("rodeoRes/" + slot), s => { const v = s.val(); if (!v || v.rid !== rid) return; clearTimeout(tm); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); ok(v); });
+      off = r.onValue(resRef, s => { const v = s.val(); if (!v || v.rid !== rid) return; clearTimeout(tm);
+        setTimeout(() => { try { off && off(); } catch (e) {} r.set(resRef, null).catch(() => {}); }, 0); ok(v); });
       r.set(r.rRef("rodeoReq/" + slot), Object.assign({rid, at: Date.now()}, payload)).catch(e => { clearTimeout(tm); ng(e); });
     });
     const ch = askChains[slot] || Promise.resolve();
