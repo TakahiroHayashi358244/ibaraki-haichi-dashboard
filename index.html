@@ -3813,6 +3813,7 @@ header.hcw .toolbar{flex-wrap:wrap!important;row-gap:6px}
   html body #pklModal .hd{flex-wrap:wrap;row-gap:6px;padding:8px 12px}
   html body #pklModal .hd .chips{order:10;flex:1 1 calc(100% - 100px);flex-wrap:wrap;overflow:visible;row-gap:5px}
   html body #pklModal .hd .chip.all{order:11;margin-right:0;align-self:flex-start}
+  html body #pklModal .hd .chip.mul{order:12;margin-right:0;align-self:flex-start}
   html body #pklModal .hd .clk{margin-left:auto;font-size:24px}
   html body #pklModal .kpis{gap:6px}
   html body #pklModal .k{padding:6px 12px}
@@ -6337,7 +6338,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .hd{background:#0f172a;color:#fff;padding:8px 16px;display:flex;align-items:center;gap:12px;flex-wrap:nowrap;white-space:nowrap}
 #pklModal .hd h2{font-size:19px;margin:0;font-weight:800;letter-spacing:.02em;flex:none}
 #pklModal .chips{display:flex;gap:5px;flex-wrap:nowrap;flex:0 1 auto;min-width:0;overflow:hidden}
-#pklModal .chip.all{margin-right:auto}
+#pklModal .chip.all{margin-right:0}
+#pklModal .chip.mul{margin-right:auto;margin-left:6px;background:transparent;border:1.5px dashed #64748b;color:#cbd5e1;padding:3px 10px;font-size:12px}
+#pklModal .chip.mul.on{background:#334155;border-style:solid;border-color:#f59e0b;color:#fbbf24}
 #pklModal .hd .chip{flex:none}
 #pklModal .chip{flex:none;background:#1e293b;border-radius:99px;padding:4px 11px;font-size:13.5px;font-weight:800;color:#e2e8f0;cursor:pointer;white-space:nowrap}
 #pklModal .chip:hover{background:#334155}
@@ -6462,15 +6465,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     hd.innerHTML =
       `<h2>直近CPTのピック状況</h2>` +
       `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}</span>`).join("")}` +
-      `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span>` +
+      `</div><span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all">全CPT</span>` + mulBtn("chip mul", 'data-c="mul"') +
       `<button class="go" id="pklGoPack" title="Pack待ち（Pick済み・未Pack）のトート一覧へ">Pack待ち ›</button>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
       `<div class="auto" title="配置の自動修正：${AUTO_MIN}分続いたら移動（Pack は毎時${PACK_MIN}分に確認。翌日分の自動反映の前後${QUIET_MIN}分は止める${quietNow() ? "・今は停止中" : ""}）／担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}">自動修正 <button class="tg${auto.on ? " on" : ""}" id="pklTg">${auto.on ? "ON" : "OFF"}</button><small>${AUTO_MIN}分続いたら移動<br>担当 ${esc(holder)}${isNext() ? "・翌日表示中は動かしません" : ""}</small></div>` +
       `<div class="clk">${hm(Date.now())}</div><button class="x" title="閉じる" id="pklX">×</button>`;
     hd.querySelectorAll(".chip").forEach(c => c.onclick = () => {
       const k = c.dataset.c;
-      if (k === "all") sel = ["all"];
-      else { sel = sel.filter(x => x !== "all"); sel = sel.includes(k) ? sel.filter(x => x !== k) : sel.concat(k); }
+      if (k === "mul"){ setMulti(!cptMulti); if (!cptMulti) sel = oneOf(sel); paint(); return; }
+      sel = pickCpt(sel, k);
       paint();
     });
     hd.querySelector("#pklX").onclick = close;
@@ -6655,6 +6658,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .ovc .chip.past{color:#dc2626}
 #pklDrill .ovc .chip.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
 #pklDrill .ovc .chip.all{margin-left:4px}
+#pklDrill .ovc .chip.mul,#pklDrill .tg-chip.mul{margin-left:6px;background:#fff;border:1.5px dashed #94a3b8;color:#475569;font-size:12px}
+#pklDrill .ovc .chip.mul.on,#pklDrill .tg-chip.mul.on{background:#fff7ed;border-style:solid;border-color:#f59e0b;color:#b45309}
 #pklDrill .ovg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;padding:4px 16px 16px}
 #pklDrill .ovf{border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
 #pklDrill .ovh{display:flex;align-items:center;gap:8px;color:#fff;padding:7px 10px;cursor:pointer}
@@ -6696,7 +6701,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const age = liveAge(), stale = age == null || age >= STALE_MIN, pk = (live && live.pickers) || {};
     // CPT の選択ボタン（Pick状況の盤面と同じ選択。複数選べる・もう一度押すと外す）
     const CL = cptList();
-    const ovChips = `<div class="ovc">${CL.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-oc="${x.t}">${esc(x.label)}</span>`).join("")}<span class="chip all${sel.includes("all") ? " on" : ""}" data-oc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>`;
+    const ovChips = `<div class="ovc">${CL.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-oc="${x.t}">${esc(x.label)}</span>`).join("")}<span class="chip all${sel.includes("all") ? " on" : ""}" data-oc="all">全CPT</span>${mulBtn("chip mul", 'data-oc="mul"')}</div>`;
     let h = `<div class="dk ov"><div class="dh"><h3>全フロアの付与済み・未付与</h3>${ovChips}${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     h += `<div class="tiles"><div class="t"><div class="l">オーダー</div><div class="v">${nf(B.od)}</div></div>
       <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(B.as)}</div></div>
@@ -6737,8 +6742,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const dk = el.querySelector(".dk"); if (dk) dk.scrollTop = st;
     el.querySelectorAll("[data-oc]").forEach(c => c.onclick = () => {
       const k = c.dataset.oc;
-      if (k === "all") sel = ["all"];
-      else { sel = sel.filter(x => x !== "all"); sel = sel.includes(k) ? sel.filter(x => x !== k) : sel.concat(k); }
+      if (k === "mul"){ setMulti(!cptMulti); if (!cptMulti) sel = oneOf(sel); paint(); return; }
+      sel = pickCpt(sel, k);
       paint();   // 盤面を描き直すと、開いている一覧も新しい CPT で描き直す（paintModal → overview0）
     });
     el.querySelectorAll("[data-ovf]").forEach(c => c.onclick = () => { const f = c.dataset.ovf, X = B.F[f] || {}; drill(f, key, "", klabel, X.od || 0); });
@@ -7079,6 +7084,18 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   // CPTの選び分け（ヘッダーのボタン。複数可）：Passed／1st〜7th／Future、["all"]＝全CPT
   let tsel = null;
+  // CPT ボタンの選び方：基本は押した1つに切り替え。「複数選択」を ON にしたときだけ足したり外したりできる（このPCで覚える）
+  let cptMulti = (() => { try { return localStorage.getItem("pkl_cpt_multi") === "1"; } catch (e) { return false; } })();
+  const setMulti = on => { cptMulti = !!on; try { localStorage.setItem("pkl_cpt_multi", cptMulti ? "1" : "0"); } catch (e) {} };
+  function pickCpt(cur, k){
+    if (k === "all") return ["all"];
+    if (!cptMulti) return [k];
+    let a = (cur || []).filter(x => x !== "all"); a = a.includes(k) ? a.filter(x => x !== k) : a.concat(k);
+    return a.length ? a : ["all"];
+  }
+  // 複数選択を OFF にしたとき、いくつも選んでいたら最初の1つだけにする
+  const oneOf = cur => { const a = (cur || []).filter(x => x !== "all"); return a.length > 1 ? [a[0]] : cur; };
+  const mulBtn = (cls, attr) => `<span class="${cls}${cptMulti ? " on" : ""}" ${attr} title="ON にすると CPT を複数選べます（もう一度押すと外す）。OFF のときは押した CPT に切り替え">複数選択</span>`;
   function toteGroups(T0){
     // トートのある CPT ＋ オーダーの CPT（トートが0件の CPT もボタンに出す）
     const now = Date.now(), ts = [...new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0).concat(cptList().filter(x => x.t >= now).map(x => x.t)))];
@@ -7141,15 +7158,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
       return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span>${pkLine(f)}</div>${L.map((o, k) => `<div class="tg-c${nextT && (o.ts || []).includes(nextT) ? " nx" : ""}" data-tote="${esc(o.id)}" data-ord="${o.ord}"${nextT && (o.ts || []).includes(nextT) ? ` title="直近のCPT（${hm(nextT)}）の商品が入っています"` : ""}><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
-    const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}"${g.full ? ` title="${esc(g.full)}"` : ""}>${g.pre ? `<small>${g.pre}</small>` : ""}${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all" title="CPTは複数選べます（もう一度押すと外す）">全CPT</span></div>` +
+    const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}"${g.full ? ` title="${esc(g.full)}"` : ""}>${g.pre ? `<small>${g.pre}</small>` : ""}${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all">全CPT</span>${mulBtn("tg-chip mul", 'data-tc="mul"')}</div>` +
       `<span class="tg-sum">合計 <b>${nf(tot)}</b>注文・トート <b>${nf(totT)}</b></span>`;
     show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
     { const h3 = box.querySelector(".dh h3"); if (h3) h3.insertAdjacentHTML("afterend", chips);
       const sb = box.querySelector(".dh .sub"); if (sb) sb.textContent = sb.textContent.replace(/^残り：/, "").replace(/\s*取得/, "");
       box.querySelectorAll("[data-tc]").forEach(c => c.onclick = () => { const k = c.dataset.tc;
-        if (k === "all") tsel = ["all"];
-        else { tsel = tsel.filter(x => x !== "all"); tsel = tsel.includes(k) ? tsel.filter(x => x !== k) : tsel.concat(k); }
+        if (k === "mul"){ setMulti(!cptMulti); if (!cptMulti) tsel = oneOf(tsel); rfTotes0(); return; }
+        tsel = pickCpt(tsel, k);
         rfTotes0(); }); }
     box.querySelectorAll("[data-tote]").forEach(c => c.onclick = () => toteInfo(c));
     // 記録（いつ・誰が・どこで）が取れたトートは番号を青字に
