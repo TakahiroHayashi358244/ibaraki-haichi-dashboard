@@ -1029,6 +1029,12 @@ body.x-next .x-nbar{display:flex}
       // 接続状態の監視はサインイン後に開始
       onValue(ref(db, ".info/connected"), (snap) => {
         window.fbConnected = !!snap.val();
+        if (snap.val()) { try {
+          let pc = localStorage.getItem("pkl_pc"); if (!pc) { pc = Math.random().toString(36).slice(2, 10); localStorage.setItem("pkl_pc", pc); }
+          if (!window.__presTab) window.__presTab = pc + "_" + Math.random().toString(36).slice(2, 6);
+          const pr = ref(db, "presence/haichi/" + window.__presTab);
+          onDisconnect(pr).remove().then(() => set(pr, {pc, id: localStorage.getItem("haichi_pc_id") || "", at: Date.now(), w: screen.width, os: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || ""})).catch(() => {});
+        } catch (e) {} }
         document.dispatchEvent(new CustomEvent("fbConnection", { detail: !!snap.val() }));
       });
     }
@@ -5774,12 +5780,19 @@ window.ODR = (function(){
   }
   function watchFirebase(){
     if (!raw() || !raw().onValue) return;
-    raw().onValue(raw().rRef("orderData"), snap => {
-      const d = normalize(snap.val()); if (!d) return;
-      if (c4d && c4d.at && d.at && d.at < c4d.at) return;   // 古いものは使わない
-      c4d = d;
-      if (pickSrc()) paintAll();
-    });
+    // C4（orderData）は予備：Rodeo（rodeoOrder）が RODEO_OK_MIN 分より古いときだけ受け取る（Firebase の通信量を減らす）
+    let c4Off = null;
+    const c4Watch = () => {
+      const need = !(rdd && rdd.at && (Date.now() - rdd.at) / 60000 <= RODEO_OK_MIN);
+      if (need && !c4Off) c4Off = raw().onValue(raw().rRef("orderData"), snap => {
+        const d = normalize(snap.val()); if (!d) return;
+        if (c4d && c4d.at && d.at && d.at < c4d.at) return;   // 古いものは使わない
+        c4d = d;
+        if (pickSrc()) paintAll();
+      }) || (() => {});
+      else if (!need && c4Off){ try { c4Off(); } catch (e) {} c4Off = null; }
+    };
+    setTimeout(c4Watch, 8000);   // 起動直後は Rodeo が届くのを少し待つ
     // CPTごとの数だけ（Rodeo・30秒ごと）：CPTの帯の「全体」と、流れの表に使う
     raw().onValue(raw().rRef("rodeoFlow"), snap => {
       const v = snap.val(); if (!v || !v.flow) return;
@@ -5791,7 +5804,7 @@ window.ODR = (function(){
       d.src = "rodeo"; rdd = d;
       if (pickSrc()) paintAll();
     });
-    setInterval(() => { if (pickSrc()) paintAll(); }, 60000);   // Rodeo が止まったら C4 へ、戻ったら Rodeo へ
+    setInterval(() => { c4Watch(); if (pickSrc()) paintAll(); }, 60000);   // Rodeo が止まったら C4 へ、戻ったら Rodeo へ
   }
 
   // 予備：GAS（スプレッドシート）から読む。読み込み先を設定したときだけ
@@ -6419,7 +6432,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   const isOpen = () => { const m = document.getElementById("pklModal"); return !!(m && m.classList.contains("open")); };
   let binT = 0;
-  function open(){ css(); modal().classList.add("open"); loadRadio(); paint();
+  function open(){ css(); modal().classList.add("open"); liveCheck(); loadRadio(); paint();
     // NonPick を出すため、開いている間は Rodeo の残りのビンも1分ごとに読む
     const lb = () => { const m = document.getElementById("pklModal"); if (!m || !m.classList.contains("open")) { clearInterval(binT); binT = 0; return; } if (document.hidden) return; ensure(["rodeoBins"]).then(paint, () => {}); };
     lb(); clearInterval(binT); binT = setInterval(lb, 60000); binLb = lb; }
@@ -6427,7 +6440,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   document.addEventListener("visibilitychange", () => { if (!document.hidden && binT && binLb) binLb(); });
   function close(){ const m = document.getElementById("pklModal"); if (m) m.classList.remove("open"); }
 
-  function liveAge(){ return live && live.at ? Math.floor((Date.now() - live.at) / 60000) : null; }
+  function liveAge(){ const at = liveOff ? live && live.at : Math.max((liveN && liveN.at) || 0, (live && live.at) || 0); return at ? Math.floor((Date.now() - at) / 60000) : null; }
+  // ---- pickLive（約20KB・毎分まるごと書き直される）は、いつもは受け取らない（Firebase の通信量を減らす） ----
+  //   受け取るのは：Pick状況・詳細・Pack待ち・一覧を開いているとき、自動修正の担当PCのときだけ
+  //   ヘッダーの「Pick人数」は Picking Console Sync v1.5 が送る小さい pickLiveN（人数だけ）を使う
+  let liveOff = null, liveN = null;
+  const amLease = () => auto.on && lease && lease.pc === X_PC && Date.now() - lease.at < LEASE_MS + 60000;
+  const needLive = () => isOpen() || !!document.getElementById("pklDrill") || amLease();
+  function liveOn(){ if (liveOff) return; const r = R(); if (!r) return; liveOff = r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); }) || (() => {}); }
+  function liveCheck(){ if (needLive()) liveOn(); else if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; } }
   // 名前ごとの色（同じ人はどのロケでも同じ色）
   const PAL = ["#2563eb","#db2777","#059669","#7c3aed","#ea580c","#0891b2","#b91c1c","#4d7c0f","#9333ea","#0f766e","#c2410c","#1d4ed8","#be123c","#15803d","#a16207","#6d28d9"];
   const pcol = u => { let h = 0; String(u).split("").forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; }); return PAL[h % PAL.length]; };
@@ -6529,7 +6550,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     }
     const age = liveAge();
     b.classList.toggle("stale", age == null || age >= STALE_MIN);
-    b.innerHTML = `<span class="ol">Pick人数</span>${B && live ? `<span class="ob">${B.n}人</span>` : ""}`;
+    const n = liveOff && B && live ? B.n : liveN && liveN.n != null ? liveN.n : B && live ? B.n : null;
+    b.innerHTML = `<span class="ol">Pick人数</span>${n != null ? `<span class="ob">${n}人</span>` : ""}`;
   }
   function paint(){
     if (!ready) return;
@@ -6704,7 +6726,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const dk = el.querySelector(".dk"); if (dk) dk.scrollTop = st;
     el.querySelectorAll("[data-ovf]").forEach(c => c.onclick = () => { const f = c.dataset.ovf, X = B.F[f] || {}; drill(f, key, "", klabel, X.od || 0); });
   }
-  function drill(f, key, area, label, v){ ensure(["rodeoBins"]).then(() => drill0(f, key, area, label, v)); }
+  function drill(f, key, area, label, v){ liveOn(); ensure(["rodeoBins"]).then(() => drill0(f, key, area, label, v)); }
   function drill0(f, key, area, label, v){
     drillCss(); rebuild(); loadRadio();
     let el = document.getElementById("pklDrill");
@@ -6958,7 +6980,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   /* ---------- Pick 配置を押したとき：今ピックが付与されている人の一覧 ----------
      付与＝スキャナー内のピックがある人。フロアを指定したときは、そのフロアにいる人・そのフロアのピックを持っている人・そのフロアのPickに配置されている人 */
   function pickPeople(f){
-    drillCss(); rebuild(); loadRadio();
+    liveOn(); drillCss(); rebuild(); loadRadio();
     let el = document.getElementById("pklDrill");
     if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
     const now = Date.now(), age = liveAge(), stale = age == null || age >= STALE_MIN;
@@ -7051,7 +7073,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (up.length > 7) G.push({key: "future", label: "Future", ts: up.slice(7)});
     return G;
   }
-  function rfTotes(ts, label, v, force){ ensure(["rodeoTotes"], force).then(() => {
+  function rfTotes(ts, label, v, force){ liveOn(); ensure(["rodeoTotes"], force).then(() => {
     // 表の数字から開いたとき：その CPT を選んだ状態にする
     if (ts){ const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], G = toteGroups(T0);
       const k = G.filter(g => g.ts.some(t => inTs(t, ts))).map(g => g.key);
@@ -7590,6 +7612,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (lease && lease.pc !== X_PC && now - lease.at < LEASE_MS) return;   // 別のPCが担当
     lease = {pc:X_PC, at:now};
     try { await r.set(r.rRef("pickAuto/lease"), lease); } catch (e) { return; }
+    liveOn();
     if (!live || !live.at || now - live.at > STALE_MIN * 60000) return;
     rebuild();
     const moved = [];
@@ -7658,7 +7681,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const r = R();
     if (!r || !window.fbReady || typeof DB === "undefined"){ setTimeout(init, 1000); return; }
     ready = true;
-    r.onValue(r.rRef("pickLive"), s => { live = s.val(); paint(); });
+    // pickLive は必要なときだけ（liveCheck）。人数だけはいつも（数十バイト）
+    r.onValue(r.rRef("pickLiveN"), s => { liveN = s.val(); paint(); });
+    liveCheck(); setInterval(liveCheck, 3000);
     // FC Eligibility で付与されている Pick Area（予約。今のゾーンが終わると切り替わる）。FC Eligibility 氏名表示 v1.1 が送る
     r.onValue(r.rRef("pickElig"), s => { elig = s.val(); paint(); });
     r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
@@ -7669,6 +7694,36 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
   return {open, close, paint, drill, pickPeople, _build:build, _tick:tick, _pack:() => packTick(true), _set:(l, a) => { if (l !== undefined) live = l; if (a) { auto = a; } paint(); }};
+})();
+</script>
+<script>
+/* 接続中の画面：ヘッダーの「●」（同期状態）を押すと、今つながっている配置ダッシュボード（PC・スマホ）の数と一覧を出す（presence） */
+(function(){
+  const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
+  const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  async function show(){
+    const r = R(); if (!r || !r.get) return;
+    let v = {}; try { v = (await r.get(r.rRef("presence"))).val() || {}; } catch (e) { alert("読み込めませんでした：" + (e.message || e)); return; }
+    const pcs = Object.values(v.haichi || {}), mob = Object.values(v["haichi-m"] || {});
+    const pcN = new Set(pcs.map(x => x.pc)).size, mobN = new Set(mob.map(x => x.pc)).size;
+    const me = localStorage.getItem("pkl_pc") || "";
+    const row = (x, k) => `<tr${x.pc === me ? ' style="background:#eff6ff"' : ""}><td>${k + 1}</td><td style="font-family:ui-monospace,Menlo,monospace">${x.id || x.pc || "-"}${x.pc === me ? "（このPC）" : ""}</td><td>${x.os || ""}</td><td style="text-align:right">${x.w || ""}</td><td>${x.at ? hm(x.at) + "〜" : ""}</td></tr>`;
+    const byPc = L => { const m = new Map(); L.sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(x => { const o = m.get(x.pc); if (o) o.tabs++; else m.set(x.pc, Object.assign({tabs: 1}, x)); }); return [...m.values()]; };
+    const P = byPc(pcs), M = byPc(mob);
+    let el = document.getElementById("presPop"); if (el) el.remove();
+    el = document.createElement("div"); el.id = "presPop";
+    el.style.cssText = "position:fixed;inset:0;z-index:9500;background:rgba(15,23,42,.35);display:flex;align-items:flex-start;justify-content:center;padding:70px 14px";
+    const tb = (L, lb) => `<h4 style="margin:12px 0 4px;font-size:14px">${lb} <b style="font-size:18px">${L.length}</b>台</h4>` + (L.length ? `<table style="border-collapse:collapse;width:100%;font-size:12.5px"><thead><tr style="color:#64748b;text-align:left"><th></th><th>端末</th><th>OS</th><th style="text-align:right">画面幅</th><th>接続</th></tr></thead><tbody>${L.map(row).join("")}</tbody></table>` : `<div style="color:#94a3b8;font-size:12px">なし</div>`);
+    el.innerHTML = `<div style="background:#fff;border-radius:10px;padding:14px 18px 16px;width:min(560px,100%);max-height:calc(100vh - 120px);overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.35);color:#1f2937;font-size:13px">
+      <div style="display:flex;align-items:center;gap:8px"><b style="font-size:16px">接続中の画面</b><span style="color:#64748b;font-size:12px">${hm(Date.now())} 時点・タブ ${pcs.length + mob.length}</span><button data-x style="margin-left:auto;border:none;background:none;font-size:20px;color:#64748b;cursor:pointer">×</button></div>
+      ${tb(P, "配置ダッシュボード（PC）")}${tb(M, "スマホ版")}
+      <div style="margin-top:10px;color:#94a3b8;font-size:11.5px">この版（2026.12.03.5）以降の画面だけ数えます。古い版のまま開いている画面・ドックダッシュボード・各スクリプトは含みません。</div></div>`;
+    el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); });
+    document.body.appendChild(el);
+  }
+  const hook = () => { const d = document.getElementById("connIndicator"); if (!d){ setTimeout(hook, 1000); return; } d.style.cursor = "pointer"; d.title = "クラウド同期状態（押すと接続中の画面の数）"; d.addEventListener("click", e => { e.stopPropagation(); show(); }); };
+  hook();
+  window.X_presence = show;
 })();
 </script>
 
