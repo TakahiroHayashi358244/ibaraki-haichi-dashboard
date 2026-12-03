@@ -6500,7 +6500,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const unNp = FLOORS.reduce((s, f) => s + B.cols.reduce((t, z) => { const C = B.F[f] && B.F[f].cells[z]; return t + (C ? Math.min(C.np || 0, C.un || 0) : 0); }, 0), 0);
     const unOk = Math.max(0, B.un - unNp);
     let h = `<div class="fitw"><div class="kpis">
-      <div class="k ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>${esc(lbl)}</span><b>${nf(B.od)}</b></div>
+      <div class="k ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>${esc(lbl)}</span><div class="kv"><b>${nf(B.od)}</b>${odNpLine(npOd(B))}</div></div>
       <div class="k kp ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
       <div class="k ovk${unOk ? " ng" : ""}" data-ov title="押すと全フロアの付与済み・未付与の一覧${unNp ? `\n未付与 ${nf(B.un)}（うち NonPick ${nf(unNp)}）` : ""}"><span>未付与</span><div class="kv"><b>${nf(unOk)}</b>${unNp ? `<small class="knp">NonPick ${nf(unNp)}個</small>` : ""}</div></div>
       <div class="k"><span>ピック中の人</span><b>${B.n}<small>人</small></b></div></div>`;
@@ -6515,13 +6515,16 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       B.cols.forEach(z => {
         const C = X.cells[z];
         if (!C || (!C.od && !C.ps.length)) { h += `<div class="c zero"><div class="t"><span class="zn">${esc(z)}</span><span class="v">0</span></div></div>`; return; }
-        const has = C.ps.length > 0, lvl = C.od >= 12 ? "o3" : C.od >= 6 ? "o2" : C.od ? "o1" : "";
+        // 数字は Pick できる数（NonPick を除く）。Pick できる分がなくなったら NonPick の数を灰色で
+        //   NonPick は時間がたつと Pick できるようになる → Rodeo の残りのビン（1分ごとに確認）に合わせて数が変わる
+        const npC = Math.min(C.np || 0, C.od || 0), pk = Math.max(0, (C.od || 0) - npC), unOk = Math.max(0, (C.un || 0) - npC), npOnly = C.od > 0 && pk === 0;
+        const has = C.ps.length > 0, lvl = pk >= 12 ? "o3" : pk >= 6 ? "o2" : pk ? "o1" : "";
         const area = "p" + f.replace("F", "") + "-" + z.toLowerCase();
         h += `<div class="c ${has ? "has" : lvl}" data-cell="${esc([f, key, area, klabel, C.od].join("|"))}" title="${esc(f + "・" + z)}　押すと付与先・未付与の詳細">` +
-          `<div class="t"><span class="zn">${esc(z)}</span><span class="v${C.od && C.np >= C.od ? " np" : ""}"${C.np ? ` title="NonPick ${C.np}（Pick できない）"` : ""}>${nf(C.od)}</span></div>` +
+          `<div class="t"><span class="zn">${esc(z)}</span><span class="v${npOnly ? " np" : ""}"${C.np ? ` title="Pick できる ${pk}・NonPick ${C.np}（Pick できない）・合計 ${C.od}"` : ""}>${nf(npOnly ? C.od : pk)}</span></div>` +
           // バーは全部のマスに出す：薄い赤＝未付与、薄い青＝付与済み（残りが0のマスは灰色の空のバー）
-          `<div class="gb${C.od ? (C.np >= C.od ? " npb" : "") : " z"}">${C.od ? `<i style="width:${Math.min(100, C.as / C.od * 100).toFixed(1)}%"></i>` : ""}</div>` +
-          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${C.np >= C.od ? `<i class="npt">NonPick ${nf(C.np)}</i>` : C.un ? "未付与 " + nf(C.un) + (C.np ? `<i class="npt">（NP ${nf(C.np)}）</i>` : "") : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
+          `<div class="gb${C.od ? (npOnly ? " npb" : "") : " z"}">${C.od && !npOnly ? `<i style="width:${Math.min(100, C.as / pk * 100).toFixed(1)}%"></i>` : ""}</div>` +
+          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${npOnly ? `<i class="npt">NonPick ${nf(C.np)}</i>` : unOk ? "未付与 " + nf(unOk) + (npC ? `<i class="npt">（NP ${nf(npC)}）</i>` : "") : npC ? `<i class="npt">NP ${nf(npC)}</i>` : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
           `<div class="pp">${has ? C.ps.map(p => {
               const tg = "";
               const cls = !p.a ? "stop" : p.here ? "" : "away";
@@ -6535,7 +6538,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
               // 青は残り5個を切った人。ただし次のロケが予約済み（FC Eligibility で今のゾーン以外が付いている）の人は除く
               const blink = left > 0 && P0.t && Date.now() - P0.t >= 15 * 60000 ? " bk-r" : left > 0 && left < 5 && !hasRes(p.u) ? " bk-b" : "";
               return `<span class="p ${cls}${blink}" style="--pc:${pcol(p.u)}" title="${esc(tip)}${all != null ? "\n全CPTの Pick 指示 " + all : ""}${G && G.t ? `\nPick ${G.d}/${G.t}` : ""}"><span class="nm">${esc(sei(p.name))}${tg}</span><b>${nf(p.q)}${ex}</b></span>`;
-            }).join("") : (C.od && !(C.res || []).length && C.np < C.od ? `<span class="no">誰もいない</span>` : "")}` +
+            }).join("") : (pk && unOk && !(C.res || []).length ? `<span class="no">誰もいない</span>` : "")}` +
             ((C.res || []).length ? `<span class="rsv" title="${esc("FC Eligibility で付与（予約）：" + C.res.map(u => jpName(u, {n: u})).join("・") + "\n押すと名前を表示")}"><span>予約</span><b>${C.res.length}人</b></span>` : "") + `</div></div>`;
       });
       h += `</div>`;
@@ -6552,7 +6555,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
     const st = bd.scrollTop; bd.innerHTML = h; fitBoard(bd); bd.scrollTop = st;
     bd.querySelectorAll("[data-cell]").forEach(c => c.onclick = () => { const [f, k, a, lb, v] = c.dataset.cell.split("|"); drill(f, k, a, lb, Number(v) || 0); });
-    ovCss(); bd.querySelectorAll("[data-ov]").forEach(c => c.onclick = () => overview(B, key, klabel));
+    ovCss(); bd.querySelectorAll("[data-ov]").forEach(c => c.onclick = () => { ovFrom = ""; overview(B, key, klabel); });
     // 一覧を開いているときは、盤面と一緒に新しいデータで描き直す
     const ov = document.querySelector("#pklDrill .dk.ov"); if (ov) overview0(B, key, klabel);
   }
@@ -6577,6 +6580,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     try { B = build(); } catch (e) { console.warn("PKL build", e); }
     headerBtn(B);
     if (isOpen() && B) paintModal(B);
+    else if (B && document.querySelector("#pklDrill .dk.ov")) overview0(B, B.cpt ? B.cpt.map(x => String(x.t)).join(",") : "all", B.cpt ? B.cpt.map(x => x.label).join("・") : "全CPT");
   }
 
   /* ---------- 残り個数からの詳細（階層別オーダー画面の数字を押したとき） ----------
@@ -6659,6 +6663,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 
   // ---- 全フロアの付与済み・未付与の一覧（上の数字を押したとき）。各フロア最大10件 ----
   const OV_MAX = 10;
+  let ovFrom = "";   // "pack"＝Pack待ちから開いた（戻るボタンを出す）
   function ovCss(){
     if (document.getElementById("pklOvCss")) return;
     const s = document.createElement("style"); s.id = "pklOvCss";
@@ -6666,6 +6671,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .dk.ov{width:min(1640px,100%)}
 #pklDrill .dk.ov .dh{flex-wrap:wrap;row-gap:6px}
 #pklDrill .dk.ov .dh h3{white-space:nowrap}
+#pklDrill .dh button.ovback{margin:0;flex:none;font:inherit;font-size:13px;font-weight:800;color:#fff;background:#be185d;border:none;border-radius:7px;padding:4px 12px;cursor:pointer}
+#pklDrill .dh button.ovback:hover{background:#9d174d}
+#pklDrill .tg-kpis .k{cursor:pointer}#pklDrill .tg-kpis .k:hover{filter:brightness(.97)}
 #pklDrill .ovc{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 #pklDrill .ovc .chip{flex:none;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 10px;font-size:12.5px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
 #pklDrill .ovc .chip:hover{border-color:#2563eb}
@@ -6734,8 +6742,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const CL = cptList();
     const npAll = FLOORS.reduce((s, f) => s + npFl(B.F[f]), 0);   // 未付与は NonPick を除いた数を大きく（使う前に数える）
     const ovChips = `<div class="ovc">${CL.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-oc="${x.t}">${esc(x.label)}</span>`).join("")}<span class="chip all${sel.includes("all") ? " on" : ""}" data-oc="all">全CPT</span>${mulBtn("chip mul", 'data-oc="mul"')}</div>`;
-    let h = `<div class="dk ov"><div class="dh"><h3>全フロアの付与済み・未付与</h3>${ovChips}${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
-    h += `<div class="tiles"><div class="t"><div class="l">オーダー</div><div class="v">${nf(B.od)}</div></div>
+    const back = ovFrom === "pack" ? `<button type="button" class="ovback" data-back title="Pack待ちのトート一覧へ戻る（選んでいる CPT のまま）">‹ Pack待ち</button>` : "";
+    let h = `<div class="dk ov"><div class="dh">${back}<h3>全フロアの付与済み・未付与</h3>${ovChips}${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
+    h += `<div class="tiles"><div class="t"><div class="l">オーダー</div><div class="v">${nf(B.od)}</div>${npOd(B) ? `<div class="vnp">NonPick ${nf(npOd(B))}個含む</div>` : ""}</div>
       <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(B.as)}</div></div>
       <div class="t un${B.un - npAll ? " ng" : ""}"><div class="l">未付与</div><div class="v">${nf(B.un - npAll)}</div>${npAll ? `<div class="vnp">NonPick ${nf(npAll)}個</div>` : ""}</div>
       <div class="t"><div class="l">ピック中の人</div><div class="v">${nf(B.n)}<small>人</small></div></div></div>`;
@@ -6776,6 +6785,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     }).join("") + `</div></div>`;
     el.innerHTML = h;
     const dk = el.querySelector(".dk"); if (dk) dk.scrollTop = st;
+    { const bk = el.querySelector("[data-back]"); if (bk) bk.onclick = () => { ovFrom = ""; tsel = sel.includes("all") ? ["all"] : sel.slice(); rfTotes(null, "", 0); }; }
     el.querySelectorAll("[data-oc]").forEach(c => c.onclick = () => {
       const k = c.dataset.oc;
       if (k === "mul"){ setMulti(!cptMulti); if (!cptMulti) sel = oneOf(sel); paint(); return; }
@@ -7112,6 +7122,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   // Pack待ちのフロアカードに出す「未ピック」（Pick状況と同じ数）：選んでいる CPT で build() を使う
   // フロア（build().F[f]）の未付与のうち NonPick（Pick できない）の数
   const npFl = X => Object.values((X && X.cells) || {}).reduce((s, C) => s + Math.min(C.np || 0, C.un || 0), 0);
+  // オーダー（残り）に含まれる NonPick（全フロア）
+  const npOd = B => FLOORS.reduce((s, f) => s + Object.values((B.F[f] && B.F[f].cells) || {}).reduce((t, C) => t + Math.min(C.np || 0, C.od || 0), 0), 0);
+  const odNpLine = n => n ? `<small class="knp">NonPick ${nf(n)}個含む</small>` : "";
   function pickFloors(tselKeys){
     if (!live) return null;
     const L = cptList(), all = !tselKeys || tselKeys.includes("all");
@@ -7215,12 +7228,19 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (!PB && !live) setTimeout(() => { const b = document.getElementById("pklDrill"); if (b && b.querySelector(".tg-grid") && !b.querySelector(".tg-kpis") && live) rfTotes0(); }, 2500);
     const kp = PB ? (() => { const np = FLOORS.reduce((s, f) => s + npFl(PB.F[f]), 0), ok = Math.max(0, PB.un - np);
       const lb = PB.cpt ? PB.cpt.map(x => x.label).join("・") + " のオーダー" : "全CPTのオーダー";
-      return `<div class="tg-kpis"><div class="k"><span>${esc(lb)}</span><b>${nf(PB.od)}</b></div>` +
+      return `<div class="tg-kpis"><div class="k"><span>${esc(lb)}</span><div class="kv"><b>${nf(PB.od)}</b>${odNpLine(npOd(PB))}</div></div>` +
         `<div class="k kp"><span>付与済み（スキャナー内）</span><b>${nf(PB.as)}</b></div>` +
         `<div class="k${ok ? " ng" : ""}"><span>未付与</span><div class="kv"><b>${nf(ok)}</b>${np ? `<small class="knp">NonPick ${nf(np)}個</small>` : ""}</div></div>` +
         `<div class="k"><span>ピック中の人</span><b>${PB.n}<small>人</small></b></div></div>`; })() : "";
     show(`<div style="padding:0 16px 16px">` + kp + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
+    // 上の数字のタイルを押すと、全フロアの付与済み・未付与の一覧（Pick状況と同じ。選んでいる CPT のまま）
+    ovCss(); box.querySelectorAll(".tg-kpis .k").forEach(k => { k.title = "押すと全フロアの付与済み・未付与の一覧"; k.onclick = () => {
+      if (!PB) return;
+      sel = isAll || !PB.cpt ? ["all"] : PB.cpt.map(x => String(x.t));
+      ovFrom = "pack"; ovCss();
+      const B2 = build();
+      overview(B2, B2.cpt ? B2.cpt.map(x => String(x.t)).join(",") : "all", B2.cpt ? B2.cpt.map(x => x.label).join("・") : "全CPT"); }; });
     { const h3 = box.querySelector(".dh h3"); if (h3) h3.insertAdjacentHTML("afterend", chips);
       const sb = box.querySelector(".dh .sub"); if (sb) sb.textContent = sb.textContent.replace(/^残り：/, "").replace(/\s*取得/, "");
       box.querySelectorAll("[data-tc]").forEach(c => c.onclick = () => { const k = c.dataset.tc;
