@@ -6651,7 +6651,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill table{width:calc(100% - 32px);margin:0 16px 10px;border-collapse:collapse;font-size:13px}
 #pklDrill th{background:#f1f5f9;color:#475569;font-size:11px;font-weight:800;text-align:left;padding:6px 8px;border-bottom:1px solid #e5e7eb}
 #pklDrill td{padding:6px 8px;border-bottom:1px solid #f1f5f9;vertical-align:top}
-#pklDrill td.n{font-weight:700}#pklDrill td.q{text-align:right;font-weight:800;font-size:15px}
+#pklDrill td.n{font-weight:700;min-width:170px}
+#pklDrill td.n .nm{white-space:nowrap;font-size:14px}
+#pklDrill td.n .lg{font-weight:400;font-size:11px;color:#94a3b8}
+#pklDrill td.n .lc{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;max-width:240px}
+#pklDrill td.n .lc span{font-size:11px;font-weight:800;color:#854d0e;background:#fef9c3;border:1px solid #fde68a;border-radius:5px;padding:0 5px;white-space:nowrap}
+#pklDrill td.n .lc span b{font-size:12px;color:#0f172a}
+#pklDrill td.n .lc span.mo{background:#f1f5f9;border-color:#e2e8f0;color:#64748b}#pklDrill td.q{text-align:right;font-weight:800;font-size:15px}
 #pklDrill td.c{font-family:ui-monospace,Menlo,monospace;font-size:12px}
 #pklDrill tr.off td{color:#94a3b8}
 #pklDrill .tag{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:3px;background:#fde68a;color:#92400e;margin-left:4px;font-weight:600}
@@ -6866,7 +6872,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       const st = off ? `停止 ${p.t ? Math.floor((now - p.t) / 60000) : "-"}分` : "ピック中";
       const pl = per ? X_place(floorOf(per), locOf(per)) : `<span class="tag gray">配置に見当たらない</span>`;
       const ar = !a && areas ? Object.entries(areas).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(k)} ${nf(n)}`).join("・") : "";
-      return `<tr class="${off ? "off" : ""}"><td class="n">${esc(jpName(u, p))}<div style="font-weight:400;font-size:11px;color:#94a3b8">${esc(u)}</div></td>` +
+      // 名前の下に、付与されているロケ（スキャナー内の指示。全CPT。フロア-ゾーンごとの個数）
+      const lm = {}; allSc.filter(r => r.u === u).forEach(r => { const k = (r.f || "") + "-" + (r.z || String(r.a || "").replace(/^p\d+-/i, "").toUpperCase()); lm[k] = (lm[k] || 0) + (r.q || 0); });
+      const locs = Object.entries(lm).sort((x, y) => y[1] - x[1]);
+      return `<tr class="${off ? "off" : ""}"><td class="n"><div class="nm">${esc(jpName(u, p))}</div><div class="lg">${esc(u)}</div>` +
+        (locs.length ? `<div class="lc">${locs.slice(0, 6).map(([k, n]) => `<span title="付与されているロケ（全CPT）">${esc(k)} <b>${nf(n)}</b></span>`).join("")}${locs.length > 6 ? `<span class="mo">ほか${locs.length - 6}</span>` : ""}</div>` : "") + `</td>` +
         todo(u) + (q != null ? `<td class="q" style="color:#64748b;font-size:14px">${nf(q)}</td>` : "") +
         `<td class="c">${esc(p.c || "-")}</td><td>${esc(at)}<span class="c" style="color:#64748b">　${esc(loc)}</span>${moved ? `<span class="tag">別エリアで作業中</span>` : ""}</td><td>${st}</td><td>${pl}</td>${!a && q != null ? `<td class="c">${ar}</td>` : ""}</tr>`;
     };
