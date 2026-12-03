@@ -6390,9 +6390,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (!live){ bd.innerHTML = `<div class="msg">Picking Console からのデータを待っています。Picking Console の画面に Tampermonkey「Picking Console Sync」を入れて開いておいてください。</div>`; return; }
     const lbl = B.cpt ? B.cpt.map(x => x.label).join("・") + " のオーダー" : "全CPTのオーダー";
     let h = `<div class="fitw"><div class="kpis">
-      <div class="k"><span>${esc(lbl)}</span><b>${nf(B.od)}</b></div>
-      <div class="k kp"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
-      <div class="k${B.un ? " ng" : ""}"><span>未付与</span><b>${nf(B.un)}</b></div>
+      <div class="k ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>${esc(lbl)}</span><b>${nf(B.od)}</b></div>
+      <div class="k kp ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
+      <div class="k ovk${B.un ? " ng" : ""}" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>未付与</span><b>${nf(B.un)}</b></div>
       <div class="k"><span>ピック中の人</span><b>${B.n}<small>人</small></b></div></div>`;
     const allQ = u => ((live && live.sc) || []).filter(r => r.u === u).reduce((s, r) => s + (r.q || 0), 0);
     const key = B.cpt ? B.cpt.map(x => String(x.t)).join(",") : "all", klabel = B.cpt ? B.cpt.map(x => x.label).join("・") : "全CPT";
@@ -6442,6 +6442,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
     const st = bd.scrollTop; bd.innerHTML = h; fitBoard(bd); bd.scrollTop = st;
     bd.querySelectorAll("[data-cell]").forEach(c => c.onclick = () => { const [f, k, a, lb, v] = c.dataset.cell.split("|"); drill(f, k, a, lb, Number(v) || 0); });
+    ovCss(); bd.querySelectorAll("[data-ov]").forEach(c => c.onclick = () => overview(B, key, klabel));
+    // 一覧を開いているときは、盤面と一緒に新しいデータで描き直す
+    const ov = document.querySelector("#pklDrill .dk.ov"); if (ov) overview0(B, key, klabel);
   }
   const leftTxt = t => { const m = Math.max(0, Math.round((t - Date.now()) / 60000)); return "あと" + (m >= 60 ? Math.floor(m / 60) + "時間" + (m % 60 ? (m % 60) + "分" : "") : m + "分"); };
   function headerBtn(B){
@@ -6541,6 +6544,93 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .note{margin:0 16px 14px;font-size:12px;color:#64748b;line-height:1.6}
 #pklDrill .msg{margin:12px 16px;padding:10px 12px;border-radius:8px;background:#fff7ed;color:#9a3412;font-size:13px}`;
     document.head.appendChild(s);
+  }
+
+  // ---- 全フロアの付与済み・未付与の一覧（上の数字を押したとき）。各フロア最大10件 ----
+  const OV_MAX = 10;
+  function ovCss(){
+    if (document.getElementById("pklOvCss")) return;
+    const s = document.createElement("style"); s.id = "pklOvCss";
+    s.textContent = `
+#pklDrill .dk.ov{width:min(1640px,100%)}
+#pklDrill .ovg{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;padding:4px 16px 16px}
+#pklDrill .ovf{border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+#pklDrill .ovh{display:flex;align-items:center;gap:8px;color:#fff;padding:7px 10px;cursor:pointer}
+#pklDrill .ovh .fn{font-size:20px;font-weight:900}
+#pklDrill .ovh .fs{font-size:12px;line-height:1.35;margin-left:auto;text-align:right}
+#pklDrill .ovh .fs b{font-size:14px}
+#pklDrill .ovs{padding:6px 10px 8px;border-top:1px solid #f1f5f9}
+#pklDrill .ovs h5{margin:0 0 4px;font-size:12px;display:flex;align-items:center;gap:6px}
+#pklDrill .ovs h5 b{font-size:15px}
+#pklDrill .ovs.as h5{color:#1d4ed8}#pklDrill .ovs.un h5{color:#dc2626}
+#pklDrill .ovr{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:2px 0;border-bottom:1px dashed #f1f5f9;white-space:nowrap}
+#pklDrill .ovr:last-child{border-bottom:none}
+#pklDrill .ovr .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+#pklDrill .ovr .zz{color:#64748b;font-size:11px;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+#pklDrill .ovr .at{color:#64748b;font-size:11px}
+#pklDrill .ovr .at.off{color:#dc2626;font-weight:700}
+#pklDrill .ovr .q{margin-left:auto;font-weight:900;font-size:15px;font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
+#pklDrill .ovs.as .q{color:#1d4ed8}#pklDrill .ovs.un .q{color:#dc2626}
+#pklDrill .ovr .bn{font-family:ui-monospace,Menlo,monospace;font-weight:700}
+#pklDrill .ovr .ct{font-size:11px;color:#475569;background:#f1f5f9;border-radius:4px;padding:0 5px}
+#pklDrill .ovr .ct.ov{background:#fee2e2;color:#991b1b}
+#pklDrill .ovr.np{color:#94a3b8}#pklDrill .ovr.np .q{color:#94a3b8}
+#pklDrill .ovr .npt{font-size:10.5px;background:#e2e8f0;color:#64748b;border-radius:4px;padding:0 4px}
+#pklDrill .ovz{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+#pklDrill .ovz span{font-size:11px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:5px;padding:0 6px}
+#pklDrill .ovz span b{font-size:12.5px}
+#pklDrill .ovm{font-size:11.5px;color:#64748b;padding-top:3px}
+#pklDrill .ovn{font-size:12px;color:#94a3b8;padding:2px 0}
+#pklModal .kpis .k.ovk{cursor:pointer}#pklModal .kpis .k.ovk:hover{filter:brightness(.96)}`;
+    document.head.appendChild(s);
+  }
+  function overview(B, key, klabel){ const go = () => overview0(B, key, klabel, true); ensure(["rodeoBins"]).then(go, go); }
+  function overview0(B, key, klabel, first){
+    drillCss(); ovCss(); if (first) { rebuild(); loadRadio(); }
+    let el = document.getElementById("pklDrill");
+    if (!el){ if (!first) return; el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    const old = el.querySelector(".dk"); if (!first && !(old && old.classList.contains("ov"))) return;
+    const st = old ? old.scrollTop : 0, now = Date.now();
+    const age = liveAge(), stale = age == null || age >= STALE_MIN, pk = (live && live.pickers) || {};
+    let h = `<div class="dk ov"><div class="dh"><h3>${esc(klabel)}　全フロアの付与済み・未付与</h3>${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
+    h += `<div class="tiles"><div class="t"><div class="l">オーダー</div><div class="v">${nf(B.od)}</div></div>
+      <div class="t ok"><div class="l">付与済み（スキャナー内）</div><div class="v">${nf(B.as)}</div></div>
+      <div class="t un${B.un ? " ng" : ""}"><div class="l">未付与</div><div class="v">${nf(B.un)}</div></div>
+      <div class="t"><div class="l">ピック中の人</div><div class="v">${nf(B.n)}<small>人</small></div></div></div>`;
+    const zOf = (a, bin) => String(a || "").replace(/^p\d+-/i, "").toUpperCase() || ((String(bin || "").match(/^P-\d+-([A-Z]+)/i) || [])[1] || "").toUpperCase();
+    const many = !B.cpt || B.cpt.length > 1;
+    h += `<div class="ovg">` + FLOORS.map(f => {
+      const X = B.F[f] || {od: 0, as: 0, un: 0, n: 0};
+      // 付与済み：このフロア・選んだ CPT の指示がスキャナーに入っている人
+      const by = {};
+      ((live && live.sc) || []).filter(r => r.f === f && keyMatch(r.t, key)).forEach(r => {
+        const o = by[r.u] || (by[r.u] = {u: r.u, q: 0, z: {}}); o.q += r.q || 0; const z = zOf(r.a); o.z[z] = (o.z[z] || 0) + (r.q || 0); });
+      const P = Object.values(by).sort((x, y) => y.q - x.q);
+      const pRows = P.slice(0, OV_MAX).map(o => { const p = pk[o.u] || {}, off = !p.a;
+        const zz = Object.entries(o.z).sort((x, y) => y[1] - x[1]).map(([z, n]) => z + (Object.keys(o.z).length > 1 ? " " + n : "")).join("・");
+        const at = off ? `停止 ${p.t ? Math.floor((now - p.t) / 60000) : "-"}分` : p.f ? `今 ${p.f}-${p.z}` : "";
+        return `<div class="ovr" title="${esc(jpName(o.u, p) + "（" + o.u + "）")}"><span class="nm">${esc(sei(jpName(o.u, p)))}</span><span class="zz">${esc(zz)}</span><span class="at${off ? " off" : ""}">${esc(at)}</span><span class="q">${nf(o.q)}</span></div>`; }).join("");
+      const pMore = P.length > OV_MAX ? `<div class="ovm">ほか ${P.length - OV_MAX}人（${nf(P.slice(OV_MAX).reduce((s, o) => s + o.q, 0))}個）</div>` : "";
+      // 未付与：Rodeo の残りのビンからスキャナー内を引いたもの（NonPick は最後・灰色）
+      const BB = binsFor(f, key, "", false);
+      let uHtml;
+      if (!BB) uHtml = `<div class="ovn">ビンの情報（Rodeo）を読み込めませんでした</div>`;
+      else {
+        const U = BB.filter(o => o.un > 0), zs = {};
+        U.forEach(o => { if (o.cls === 2) return; const z = zOf(o.area, o.bin); zs[z] = (zs[z] || 0) + o.un; });
+        const zLine = Object.keys(zs).length ? `<div class="ovz">${Object.entries(zs).sort((x, y) => y[1] - x[1]).map(([z, n]) => `<span>${esc(z)} <b>${nf(n)}</b></span>`).join("")}</div>` : "";
+        const rows = U.slice(0, OV_MAX).map(o => { const np = o.cls === 2, ov = o.t && o.t < now;
+          return `<div class="ovr${np ? " np" : ""}"><span class="bn">${esc(String(o.bin).replace(/^P-\d+-/i, ""))}</span>${many ? `<span class="ct${!o.t || ov ? " ov" : ""}">${o.t ? hm(o.t) : "超過"}</span>` : ""}${np ? `<span class="npt">NonPick</span>` : ""}<span class="zz"></span><span class="q">${nf(o.un)}</span></div>`; }).join("");
+        const more = U.length > OV_MAX ? `<div class="ovm">ほか ${U.length - OV_MAX}ビン（${nf(U.slice(OV_MAX).reduce((s, o) => s + o.un, 0))}個）</div>` : "";
+        uHtml = U.length ? zLine + rows + more : `<div class="ovn">未付与はありません</div>`;
+      }
+      return `<div class="ovf"><div class="ovh" data-ovf="${f}" style="background:${FCOL[f] || "#0f766e"}" title="押すとこのフロアの詳細"><span class="fn">${f}</span><span class="fs">オーダー <b>${nf(X.od)}</b>・${X.n || 0}人<br>付与 <b>${nf(X.as)}</b>・未付与 <b>${nf(X.un)}</b></span></div>` +
+        `<div class="ovs as"><h5>付与済み <b>${nf(X.as)}</b>（${P.length}人）</h5>${pRows || `<div class="ovn">付与されている人はいません</div>`}${pMore}</div>` +
+        `<div class="ovs un"><h5>未付与 <b>${nf(X.un)}</b></h5>${uHtml}</div></div>`;
+    }).join("") + `</div></div>`;
+    el.innerHTML = h;
+    const dk = el.querySelector(".dk"); if (dk) dk.scrollTop = st;
+    el.querySelectorAll("[data-ovf]").forEach(c => c.onclick = () => { const f = c.dataset.ovf, X = B.F[f] || {}; drill(f, key, "", klabel, X.od || 0); });
   }
   function drill(f, key, area, label, v){ ensure(["rodeoBins"]).then(() => drill0(f, key, area, label, v)); }
   function drill0(f, key, area, label, v){
