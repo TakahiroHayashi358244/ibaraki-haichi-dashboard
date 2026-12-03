@@ -7120,6 +7120,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const keep = sel.slice(); sel = want;
     try { return build().F; } catch (e) { return null; } finally { sel = keep; }
   }
+  // 同じ選び方で build() 全体（Pack待ちの上の数字のタイル用）
+  function pickBuild(tselKeys){
+    if (!live) return null;
+    const L = cptList(), all = !tselKeys || tselKeys.includes("all");
+    const want = all ? ["all"] : [...new Set(tselKeys.flatMap(k => k === "passed" ? L.filter(x => x.passed).map(x => String(x.t)) : L.some(x => String(x.t) === k) ? [k] : []))];
+    if (!want.length) return null;
+    const keep = sel.slice(); sel = want;
+    try { return build(); } catch (e) { return null; } finally { sel = keep; }
+  }
   // CPTの選び分け（ヘッダーのボタン。複数可）：Passed／1st〜7th／Future、["all"]＝全CPT
   let tsel = null;
   // CPT ボタンの選び方：基本は押した1つに切り替え。「複数選択」を ON にしたときだけ足したり外したりできる（このPCで覚える）
@@ -7200,7 +7209,17 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span>${pkLine(f)}</div>${L.map((o, k) => `<div class="tg-c${nextT && (o.ts || []).includes(nextT) ? " nx" : ""}" data-tote="${esc(o.id)}" data-ord="${o.ord}"${nextT && (o.ts || []).includes(nextT) ? ` title="直近のCPT（${hm(nextT)}）の商品が入っています"` : ""}><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
     const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}"${g.full ? ` title="${esc(g.full)}"` : ""}>${g.pre ? `<small>${g.pre}</small>` : ""}${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all">全CPT</span>${mulBtn("tg-chip mul", 'data-tc="mul"')}</div>` +
       `<span class="tg-sum">合計 <b>${nf(tot)}</b>注文・トート <b>${nf(totT)}</b></span>`;
-    show(`<div style="padding:0 16px 16px">` + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
+    // 上の数字のタイル（Pick状況と同じ：オーダー・付与済み・未付与（NonPick は下に小さく）・ピック中の人）
+    const PB = pickBuild(isAll ? null : tsel);
+    // Picking Console のデータがまだ届いていないとき（開いた直後）は、届いたら描き直す
+    if (!PB && !live) setTimeout(() => { const b = document.getElementById("pklDrill"); if (b && b.querySelector(".tg-grid") && !b.querySelector(".tg-kpis") && live) rfTotes0(); }, 2500);
+    const kp = PB ? (() => { const np = FLOORS.reduce((s, f) => s + npFl(PB.F[f]), 0), ok = Math.max(0, PB.un - np);
+      const lb = PB.cpt ? PB.cpt.map(x => x.label).join("・") + " のオーダー" : "全CPTのオーダー";
+      return `<div class="tg-kpis"><div class="k"><span>${esc(lb)}</span><b>${nf(PB.od)}</b></div>` +
+        `<div class="k kp"><span>付与済み（スキャナー内）</span><b>${nf(PB.as)}</b></div>` +
+        `<div class="k${ok ? " ng" : ""}"><span>未付与</span><div class="kv"><b>${nf(ok)}</b>${np ? `<small class="knp">NonPick ${nf(np)}個</small>` : ""}</div></div>` +
+        `<div class="k"><span>ピック中の人</span><b>${PB.n}<small>人</small></b></div></div>`; })() : "";
+    show(`<div style="padding:0 16px 16px">` + kp + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
     { const h3 = box.querySelector(".dh h3"); if (h3) h3.insertAdjacentHTML("afterend", chips);
       const sb = box.querySelector(".dh .sub"); if (sb) sb.textContent = sb.textContent.replace(/^残り：/, "").replace(/\s*取得/, "");
@@ -7620,6 +7639,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-h .pk2 b{font-size:17px;font-weight:900;color:#0f172a;font-variant-numeric:tabular-nums}
 #pklDrill .tg-h .pk2 em{font-style:normal;font-weight:700;margin-left:auto}
 #pklDrill .tg-h .pk2 .un{color:#dc2626;font-weight:800}
+#pklDrill .tg-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 0}
+#pklDrill .tg-kpis .k{background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 1px 4px rgba(15,23,42,.08);padding:6px 16px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#pklDrill .tg-kpis .k span{font-size:13px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#pklDrill .tg-kpis .k b{flex:none;font-size:30px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1;color:#020617}
+#pklDrill .tg-kpis .k b small{font-size:15px;margin-left:2px}
+#pklDrill .tg-kpis .k.kp b{color:#0e7490}#pklDrill .tg-kpis .k.ng b{color:#dc2626}
+#pklDrill .tg-kpis .kv{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
+#pklDrill .tg-kpis .knp{font-size:11.5px;font-weight:800;color:#64748b;margin-top:2px;white-space:nowrap}
+@media (max-width:1300px){ #pklDrill .tg-kpis .k{padding:5px 10px} #pklDrill .tg-kpis .k b{font-size:24px} #pklDrill .tg-kpis .k span{font-size:11.5px} }
 #pklDrill .tg-h .pk2 .npc{color:#64748b;font-weight:700;font-size:11px}
 #pklDrill .tg-col.z .tg-h > :not(.pk2){opacity:.45}#pklDrill .tg-c .cp{font-style:normal;font-size:10.5px;font-weight:700;color:#64748b;white-space:nowrap}#pklDrill .tg-c .cp.red{color:#dc2626;font-weight:800}
 #pklDrill .tg-c .st{font-style:normal;font-size:10px;font-weight:800;border-radius:4px;padding:0 5px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
