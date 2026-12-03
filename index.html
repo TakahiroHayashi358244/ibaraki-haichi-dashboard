@@ -6741,6 +6741,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .ovr .ct.ov{background:#fee2e2;color:#991b1b}
 #pklDrill .ovr.np{color:#94a3b8}#pklDrill .ovr.np .q{color:#94a3b8}
 #pklDrill .ovr .npt{font-size:10.5px;background:#e2e8f0;color:#64748b;border-radius:4px;padding:0 4px}
+#pklDrill .ovsub{display:flex;align-items:baseline;gap:6px;font-size:12px;font-weight:800;margin:2px 0 3px;padding:2px 6px;border-radius:6px}
+#pklDrill .ovsub b{font-size:15px}#pklDrill .ovsub small{font-size:10.5px;font-weight:700;color:#64748b}
+#pklDrill .ovsub.ok{background:#ecfdf5;color:#047857}#pklDrill .ovsub.np{background:#f1f5f9;color:#64748b;margin-top:8px}
 #pklDrill .ovz{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
 #pklDrill .ovz span{font-size:11px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:5px;padding:0 6px}
 #pklDrill .ovz span b{font-size:12.5px}
@@ -6795,10 +6798,14 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
         const U = BB.filter(o => o.un > 0), zs = {};
         U.forEach(o => { if (o.cls === 2) return; const z = zOf(o.area, o.bin); zs[z] = (zs[z] || 0) + o.un; });
         const zLine = Object.keys(zs).length ? `<div class="ovz">${Object.entries(zs).sort((x, y) => y[1] - x[1]).map(([z, n]) => `<span>${esc(z)} <b>${nf(n)}</b></span>`).join("")}</div>` : "";
-        const rows = U.slice(0, OV_MAX).map(o => { const np = o.cls === 2, ov = o.t && o.t < now;
-          return `<div class="ovr${np ? " np" : ""}"><span class="bn">${esc(String(o.bin).replace(/^P-\d+-/i, ""))}</span>${many ? `<span class="ct${!o.t || ov ? " ov" : ""}">${o.t ? hm(o.t) : "超過"}</span>` : ""}${np ? `<span class="npt">NonPick</span>` : ""}<span class="zz"></span><span class="q">${nf(o.un)}</span></div>`; }).join("");
-        const more = U.length > OV_MAX ? `<div class="ovm">ほか ${U.length - OV_MAX}ビン（${nf(U.slice(OV_MAX).reduce((s, o) => s + o.un, 0))}個）</div>` : "";
-        uHtml = U.length ? zLine + rows + more : `<div class="ovn">未付与はありません</div>`;
+        // Pick できるビンを上に（最大10件）、NonPick はその下に分けて（最大5件）
+        const row1 = o => { const np = o.cls === 2, ov = o.t && o.t < now;
+          return `<div class="ovr${np ? " np" : ""}"><span class="bn">${esc(String(o.bin).replace(/^P-\d+-/i, ""))}</span>${many ? `<span class="ct${!o.t || ov ? " ov" : ""}">${o.t ? hm(o.t) : "超過"}</span>` : ""}<span class="zz"></span><span class="q">${nf(o.un)}</span></div>`; };
+        const more = (L, max, w) => L.length > max ? `<div class="ovm">ほか ${L.length - max}ビン（${nf(L.slice(max).reduce((s, o) => s + o.un, 0))}個）${w || ""}</div>` : "";
+        const UP = U.filter(o => o.cls !== 2), UN = U.filter(o => o.cls === 2), NP_MAX = 5;
+        const pkSec = UP.length ? `<div class="ovsub ok">Pick可能 <b>${nf(UP.reduce((s, o) => s + o.un, 0))}</b><small>${UP.length}ビン</small></div>` + zLine + UP.slice(0, OV_MAX).map(row1).join("") + more(UP, OV_MAX) : `<div class="ovsub ok">Pick可能 <b>0</b></div>`;
+        const npSec = UN.length ? `<div class="ovsub np">NonPick <b>${nf(UN.reduce((s, o) => s + o.un, 0))}</b><small>${UN.length}ビン・時間がたつと Pick 可能に</small></div>` + UN.slice(0, NP_MAX).map(row1).join("") + more(UN, NP_MAX) : "";
+        uHtml = U.length ? pkSec + npSec : `<div class="ovn">未付与はありません</div>`;
       }
       return `<div class="ovf"><div class="ovh" data-ovf="${f}" style="background:${FCOL[f] || "#0f766e"}" title="押すとこのフロアの詳細"><span class="fn">${f}</span><span class="fs">オーダー <b>${nf(X.od)}</b>・${X.n || 0}人<br>付与 <b>${nf(X.as)}</b>・未付与 <b>${nf(X.un - npF)}</b>${npF ? `<small>（NP ${nf(npF)}）</small>` : ""}</span></div>` +
         `<div class="ovs as"><h5>付与済み <b>${nf(X.as)}</b>（${P.length}人）</h5>${pRows || `<div class="ovn">付与されている人はいません</div>`}${pMore}</div>` +
