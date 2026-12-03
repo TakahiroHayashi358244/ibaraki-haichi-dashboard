@@ -6618,9 +6618,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .rsvl{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px}
 #pklDrill .rsvp{display:inline-flex;align-items:baseline;gap:6px;background:#ede9fe;border:1.5px dashed #8b5cf6;border-radius:8px;padding:3px 10px;color:#4c1d95}
 #pklDrill .rsvp small{color:#6d28d9;font-weight:700}
-#pklDrill .pi-qc{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:4px;margin-top:4px;width:560px;max-width:560px;overflow:hidden}
-#pklDrill .pi-qc.all{flex-wrap:wrap;overflow:visible}
-#pklDrill .pi-qc .more{flex:none;border:1px dashed #94a3b8;background:#f8fafc;border-radius:99px;padding:1px 9px;font:inherit;font-size:12px;font-weight:800;color:#475569;cursor:pointer}
+#pklDrill .pi-qc{display:flex;flex-wrap:nowrap;justify-content:flex-start;align-items:center;gap:4px;margin-top:4px;max-width:100%;overflow:hidden}
+#pklDrill .pi-qc.all{flex-wrap:wrap;overflow:visible;row-gap:4px}
+#pklDrill .pi-qc .br{flex-basis:100%;height:0}
+#pklDrill .pi-qc .more{flex:none;border:1px dashed #94a3b8;background:#f8fafc;border-radius:99px;padding:0 10px;font:inherit;font-size:14px;line-height:1.3;font-weight:900;color:#475569;cursor:pointer}
 #pklDrill .pi-qc .sep{align-self:stretch;width:1px;background:#cbd5e1;margin:2px 3px}
 #pklDrill .pi-qc .sep.day{flex:none;align-self:center;width:auto;background:#0f172a;color:#fff;border-radius:5px;margin:0 2px 0 4px;padding:1px 5px;font-size:10.5px;font-weight:800;border-left:3px solid #0f172a}
 #pklDrill .pi-qc .qc{flex:none;border:1px solid #cbd5e1;background:#fff;border-radius:99px;padding:1px 8px;font:inherit;font-size:12px;font-weight:800;color:#334155;cursor:pointer}
@@ -6651,9 +6652,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill table{width:calc(100% - 32px);margin:0 16px 10px;border-collapse:collapse;font-size:13px}
 #pklDrill th{background:#f1f5f9;color:#475569;font-size:11px;font-weight:800;text-align:left;padding:6px 8px;border-bottom:1px solid #e5e7eb;white-space:nowrap;vertical-align:bottom}
 #pklDrill th.num{text-align:right}
-#pklDrill table.pt{table-layout:fixed;width:auto;max-width:calc(100% - 32px)}
-#pklDrill table.pt col.c1{width:200px}#pklDrill table.pt col.c2{width:440px}#pklDrill table.pt col.c3{width:64px}
-#pklDrill table.pt col.c4{width:150px}#pklDrill table.pt col.c5{width:120px}#pklDrill table.pt col.c6{width:96px}
+#pklDrill table.pt{table-layout:fixed;width:calc(100% - 32px)}
+#pklDrill table.pt col.c1{width:180px}#pklDrill table.pt col.c3{width:54px}
+#pklDrill table.pt col.c4{width:136px}#pklDrill table.pt col.c5{width:104px}#pklDrill table.pt col.c6{width:82px}
+#pklDrill table.pt td.pi{white-space:normal}#pklDrill table.pt .pi-g{flex-wrap:nowrap}
+#pklDrill table.pt .pi-bar{width:auto;flex:1 1 120px;max-width:200px}
 #pklDrill table.pt td{overflow:hidden}
 #pklDrill table.pt td.st{white-space:nowrap}#pklDrill table.pt td.st.off{color:#dc2626;font-weight:700}
 #pklDrill table.pt td.at{white-space:nowrap}
@@ -6999,19 +7002,21 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pklDrill [data-load]")) loadItems(); });
   // CPT ボタンは横1列。はみ出す分は「以降○件」にまとめる（押すと全部出す）
+  // CPT ボタンは近い順に3つまで。それより後ろは「＋」だけにして、押すと下の行に全部出す
   function fitQc(root){
     root.querySelectorAll(".pi-qc").forEach(row => {
-      if (row.classList.contains("all")) return;
-      const kids = [...row.children], W = row.clientWidth; if (!W) return;
-      let cut = -1;
-      for (let i = 0; i < kids.length; i++){ const k = kids[i]; if (k.offsetLeft - row.offsetLeft + k.offsetWidth > W - 130){ cut = i; break; } }
+      if (row.classList.contains("all") || row.querySelector(".more")) return;
+      const kids = [...row.children]; let nq = 0, cut = -1;
+      for (let i = 0; i < kids.length; i++){ if (kids[i].classList.contains("qc")){ nq++; if (nq === 4){ cut = i; break; } } }
       if (cut < 0) return;
-      // 選んでいるボタンは隠さない
+      // 3つ目の後ろの区切り線から隠す（選んでいるボタンは隠さない）
+      while (cut > 0 && kids[cut - 1].classList.contains("sep")) cut--;
       const hid = kids.slice(cut).filter(k => !k.classList.contains("on"));
       const n = hid.filter(k => k.dataset.n != null).reduce((s, k) => s + (Number(k.dataset.n) || 0), 0), c = hid.filter(k => k.dataset.n != null).length;
       hid.forEach(k => { k.hidden = true; k.style.display = "none"; });
-      const m = document.createElement("button"); m.type = "button"; m.className = "more"; m.textContent = `以降 ${c}CPT・${n}件`;
-      m.title = "押すと全部表示"; m.onclick = () => { row.classList.add("all"); hid.forEach(k => { k.hidden = false; k.style.display = ""; }); m.remove(); };
+      const m = document.createElement("button"); m.type = "button"; m.className = "more"; m.textContent = "＋";
+      m.title = `以降 ${c}CPT・${n}件（押すと下の行に全部表示）`;
+      m.onclick = () => { row.classList.add("all"); const br = document.createElement("span"); br.className = "br"; hid[0] && hid[0].before(br); hid.forEach(k => { k.hidden = false; k.style.display = ""; }); m.remove(); };
       row.appendChild(m);
     });
   }
