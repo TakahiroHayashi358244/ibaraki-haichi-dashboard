@@ -7472,28 +7472,48 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const line = (st, cls, f, u, t, n) => { const co = coOf(u);
       return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　<b>${nm(u)}</b>${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}${n ? `<small class="tn">${nf(n)}個</small>` : ""}</div>`; };
     const fc = fcrCache[fKey(id)], rows = (fc && fc.rows) || [];
-    const C = toteCycle(id, rows), pi = byPerson(C.picks);
-    // 今の回の Pack（トートから出した行）：入れた記録（FC リサーチ）か Pick を始めた時刻（toteLog）より後。どちらもなければ、直近の Pack から2時間以上あいたところまで
+    // 今の回だけ（トートは使い回す）：前の回の終わり＝最後に入れた時刻より前で最後に出した時刻。
+    //   FC リサーチに入れた記録がないトートは、toteLog の Pick を始めた時刻（10分前）から。より新しい方を使う
     const outs = rows.filter(r => r.ob === id && r.nb !== id).sort((a, b) => a.d < b.d ? 1 : -1);
-    const ins = rows.filter(r => r.nb === id && r.ob !== id).map(r => r.d).sort();
+    const insA = rows.filter(r => r.nb === id && r.ob !== id).sort((a, b) => a.d < b.d ? -1 : 1);
+    const lastIn = insA.length ? insA[insA.length - 1].d : "";
+    const prevEnd = lastIn ? (outs.filter(r => r.d < lastIn).map(r => r.d)[0] || "") : "";
     const jst = ms => new Date(ms + 9 * 3600000).toISOString().replace("T", " ").slice(0, 19);
-    let since = ins.length ? ins[0] : o && (o.s || o.e) ? jst((o.s || o.e) - 10 * 60000) : "";
-    let packs;
-    if (since) packs = outs.filter(r => r.d > since);
+    const tl = o && (o.s || o.e) ? jst((o.s || o.e) - 10 * 60000) : "";
+    let since = [prevEnd, tl].filter(Boolean).sort().pop() || "", packs;
+    if (since || lastIn) packs = outs.filter(r => r.d > since);
     else { packs = []; let prev = Date.now(); for (const r of outs){ const t = jstMs(r.d); if (prev - t > 2 * 3600000) break; packs.push(r); prev = t; } }
-    // ① 中身
+    const insC = insA.filter(r => r.d > since);
+    // ① 中身：Rodeo の CPT ごとの残り
     const P0 = c4(), T0 = (rtotes && rtotes.items) || (P0 && P0.data && P0.data.totes) || [], now = Date.now(), m = {};
     (Array.isArray(T0) ? T0 : Object.values(T0)).map(v => Array.isArray(v) ? v : Object.values(v)).filter(v => String(v[1]) === id).forEach(v => {
       const t = Number(v[0]) || 0, e = m[t] || (m[t] = {t, q: 0}); e.q += Number(v[3]) || 1; });
     const L = Object.values(m).sort((a, b) => a.t - b.t), rest = L.reduce((s2, e) => s2 + e.q, 0);
-    const G = new Map(); packs.slice().reverse().forEach(r => { const k = r.fn || "?", g = G.get(k) || {fn: k, q: 0, u: r.u, d: r.d}; g.q += Number(r.q) || 1; g.u = r.u; g.d = r.d; G.set(k, g); });
-    const PK = [...G.values()].sort((a, b) => a.d < b.d ? 1 : -1), done = PK.reduce((s2, g) => s2 + g.q, 0);
     const cpt = t => { if (!t) return `<span style="color:#dc2626;font-weight:800">超過</span>`; const d = new Date(t), ov = t < now;
       return `<span style="${ov ? "color:#dc2626;font-weight:800" : ""}">${d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : ""}${hm(t)}</span>`; };
-    let h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(rest + done)}</b>個${done ? `（残り <b>${nf(rest)}</b>・<span class="g">Pack済み <b>${nf(done)}</b></span>）` : ""}</div><table class="tit"><tbody>` +
-      (L.length ? L.map(e => `<tr><td><em class="tk">残り</em></td><td>${cpt(e.t)} CPT</td><td class="q">${nf(e.q)}</td><td></td></tr>`).join("") : `<tr><td colspan="4" class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</td></tr>`) +
-      PK.map(g => `<tr class="pk"><td><em class="tk pk">Pack済み</em></td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(hmS(g.d))} ${nm(g.u)}</td></tr>`).join("") +
-      `</tbody></table>${fc ? "" : `<div class="nd">Pack の記録はまだ読んでいません（1分ほどで出ます）</div>`}</div>`;
+    const area = bn => { const mm = String(bn || "").match(/^P-(\d+)-([A-Z])/i); return mm ? `${mm[1]}F-${mm[2].toUpperCase()}` : ""; };
+    const cptLine = L.length ? `<div class="tcp">残り　${L.map(e => `${cpt(e.t)} CPT <b>${nf(e.q)}</b>`).join("　")}</div>` : `<div class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</div>`;
+    let h;
+    if (insC.length){
+      // 入れた商品ごと（FN SKU・BIN）。Pack 済みは早く入れた分から当てる
+      const G = new Map(); insC.forEach(r => { const k = (r.fn || "?") + "|" + (r.ob || ""), g = G.get(k) || {fn: r.fn || "?", ob: r.ob || "", u: r.u, a: r.d, q: 0, done: 0}; g.q += Number(r.q) || 1; G.set(k, g); });
+      const Pq = {}; packs.slice().reverse().forEach(r => { const o2 = Pq[r.fn || "?"] || (Pq[r.fn || "?"] = {q: 0, u: "", d: ""}); o2.q += Number(r.q) || 1; o2.u = r.u; o2.d = r.d; });
+      const IL = [...G.values()].sort((x2, y2) => x2.a < y2.a ? -1 : 1);
+      IL.forEach(g => { const o2 = Pq[g.fn]; if (!o2 || o2.q <= 0) return; g.done = Math.min(g.q, o2.q); o2.q -= g.done; g.pu = o2.u; g.pd = o2.d; });
+      const tot = IL.reduce((s2, g) => s2 + g.q, 0), dn = IL.reduce((s2, g) => s2 + g.done, 0);
+      const row = g => { const st = g.done >= g.q ? "pk" : g.done ? "pp" : "";
+        return `<tr class="${st}"><td>${st === "pk" ? `<em class="tk pk">Pack済み</em>` : st === "pp" ? `<em class="tk pp">${nf(g.done)}/${nf(g.q)}済み</em>` : `<em class="tk">残り</em>`}</td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(area(g.ob))}</td><td>${g.done ? `${esc(hmS(g.pd))} ${nm(g.pu)}` : ""}</td></tr>`; };
+      h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(tot)}</b>個（残り <b>${nf(tot - dn)}</b>・<span class="g">Pack済み <b>${nf(dn)}</b></span>）</div>${cptLine}<table class="tit"><tbody>` +
+        IL.filter(g => g.done < g.q).concat(IL.filter(g => g.done >= g.q)).map(row).join("") + `</tbody></table></div>`;
+    } else {
+      const G = new Map(); packs.slice().reverse().forEach(r => { const k = r.fn || "?", g = G.get(k) || {fn: k, q: 0, u: r.u, d: r.d}; g.q += Number(r.q) || 1; g.u = r.u; g.d = r.d; G.set(k, g); });
+      const PK = [...G.values()].sort((a, b) => a.d < b.d ? 1 : -1), done = PK.reduce((s2, g) => s2 + g.q, 0);
+      h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(rest + done)}</b>個${done ? `（残り <b>${nf(rest)}</b>・<span class="g">Pack済み <b>${nf(done)}</b></span>）` : ""}</div><table class="tit"><tbody>` +
+        (L.length ? L.map(e => `<tr><td><em class="tk">残り</em></td><td>${cpt(e.t)} CPT</td><td class="q">${nf(e.q)}</td><td></td></tr>`).join("") : `<tr><td colspan="4" class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</td></tr>`) +
+        PK.map(g => `<tr class="pk"><td><em class="tk pk">Pack済み</em></td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(hmS(g.d))} ${nm(g.u)}</td></tr>`).join("") +
+        `</tbody></table>${fc ? "" : `<div class="nd">Pack の記録はまだ読んでいません（1分ほどで出ます）</div>`}</div>`;
+    }
+    const pi = byPerson(insC);
     // ② 人：Pack した人（新しい順）→ Pick した人
     let ppl = byPerson(packs).sort((a, b) => a.b < b.b ? 1 : -1).map(p => line("Pack", "s-w", fl(p.u), p.u, hmS(p.b), p.n)).join("");
     if (pi.length) ppl += pi.map(p => line("Pick", "s-i", tf, p.u, hmS(p.b || p.a))).join("");
@@ -7659,7 +7679,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-x .tit td{padding:2px 6px 2px 0;white-space:nowrap;border-bottom:1px solid #f1f5f9}#pklDrill .tg-x .tit td.q{text-align:right;font-weight:800;width:1%}
 #pklDrill .tg-x .tit tr.pk td{background:#ecfdf5;color:#64748b}
 #pklDrill .tg-x .tk{font-style:normal;font-size:10.5px;font-weight:800;padding:0 5px;border-radius:4px;background:#fee2e2;color:#b91c1c}
-#pklDrill .tg-x .tk.pk{background:#16a34a;color:#fff}
+#pklDrill .tg-x .tk.pk{background:#16a34a;color:#fff}#pklDrill .tg-x .tk.pp{background:#fde68a;color:#92400e}#pklDrill .tg-x .tit tr.pp td{background:#fefce8}
+#pklDrill .tg-x .tcp{font-size:11.5px;color:#475569;margin:0 0 3px}#pklDrill .tg-x .tcp b{color:#0f172a;margin-left:2px}
 #pklDrill .tg-x .tl .tn{margin-left:6px;font-size:11px;color:#15803d;font-weight:800}
 #pklDrill.wide .dk{width:96vw;max-width:1700px;box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
