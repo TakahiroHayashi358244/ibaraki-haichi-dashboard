@@ -6746,6 +6746,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   #pklDrill .ovr .ct{font-size:10px;padding:0 3px}
 }
 #pklDrill .ovf{border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+/* フロアの「付与済み」の高さを、いちばん多いフロアにそろえる（未付与の始まりが横一列に） */
+@supports (grid-template-rows:subgrid){#pklDrill .ovg{row-gap:0}#pklDrill .ovf{display:grid;grid-row:span 3;grid-template-rows:subgrid;margin-bottom:8px}#pklDrill .ovf > .ovs.un{align-self:stretch}}
 #pklDrill .ovh{display:flex;align-items:center;gap:8px;color:#fff;padding:7px 10px;cursor:pointer}
 #pklDrill .ovh .fn{font-size:20px;font-weight:900}
 #pklDrill .ovh .fs{font-size:12px;line-height:1.35;margin-left:auto;text-align:right}
