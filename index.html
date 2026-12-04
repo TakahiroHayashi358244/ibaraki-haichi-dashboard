@@ -7502,15 +7502,15 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       IL.forEach(g => { const o2 = Pq[g.fn]; if (!o2 || o2.q <= 0) return; g.done = Math.min(g.q, o2.q); o2.q -= g.done; g.pu = o2.u; g.pd = o2.d; });
       const tot = IL.reduce((s2, g) => s2 + g.q, 0), dn = IL.reduce((s2, g) => s2 + g.done, 0);
       const row = g => { const st = g.done >= g.q ? "pk" : g.done ? "pp" : "";
-        return `<tr class="${st}"><td>${st === "pk" ? `<em class="tk pk">Pack済み</em>` : st === "pp" ? `<em class="tk pp">${nf(g.done)}/${nf(g.q)}済み</em>` : `<em class="tk">残り</em>`}</td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(area(g.ob))}</td><td>${g.done ? `${esc(hmS(g.pd))} ${nm(g.pu)}` : ""}</td></tr>`; };
-      h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(tot)}</b>個（残り <b>${nf(tot - dn)}</b>・<span class="g">Pack済み <b>${nf(dn)}</b></span>）</div>${cptLine}<table class="tit"><tbody>` +
+        return `<tr class="${st}"><td>${st === "pk" ? `<i class="ck" title="Pack済み">✓</i>` : st === "pp" ? `<i class="ck pp" title="${nf(g.q)}個のうち${nf(g.done)}個 Pack済み">${nf(g.done)}/${nf(g.q)}</i>` : ""}</td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(area(g.ob))}</td><td>${g.done ? `${esc(hmS(g.pd))} ${nm(g.pu)}` : ""}</td></tr>`; };
+      h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(tot)}</b>個（残り <b>${nf(tot - dn)}</b>・<span class="g">Pack済み <b>${nf(dn)}</b></span>）</div>${cptLine}<table class="tit"><colgroup><col class="c1"><col><col class="c3"><col class="c4"><col class="c5"></colgroup><tbody>` +
         IL.filter(g => g.done < g.q).concat(IL.filter(g => g.done >= g.q)).map(row).join("") + `</tbody></table></div>`;
     } else {
       const G = new Map(); packs.slice().reverse().forEach(r => { const k = r.fn || "?", g = G.get(k) || {fn: k, q: 0, u: r.u, d: r.d}; g.q += Number(r.q) || 1; g.u = r.u; g.d = r.d; G.set(k, g); });
       const PK = [...G.values()].sort((a, b) => a.d < b.d ? 1 : -1), done = PK.reduce((s2, g) => s2 + g.q, 0);
-      h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(rest + done)}</b>個${done ? `（残り <b>${nf(rest)}</b>・<span class="g">Pack済み <b>${nf(done)}</b></span>）` : ""}</div><table class="tit"><tbody>` +
-        (L.length ? L.map(e => `<tr><td><em class="tk">残り</em></td><td>${cpt(e.t)} CPT</td><td class="q">${nf(e.q)}</td><td></td></tr>`).join("") : `<tr><td colspan="4" class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</td></tr>`) +
-        PK.map(g => `<tr class="pk"><td><em class="tk pk">Pack済み</em></td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(hmS(g.d))} ${nm(g.u)}</td></tr>`).join("") +
+      h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(rest + done)}</b>個${done ? `（残り <b>${nf(rest)}</b>・<span class="g">Pack済み <b>${nf(done)}</b></span>）` : ""}</div><table class="tit t4"><colgroup><col class="c1"><col><col class="c3"><col class="c5"></colgroup><tbody>` +
+        (L.length ? L.map(e => `<tr><td></td><td>${cpt(e.t)} CPT</td><td class="q">${nf(e.q)}</td><td></td></tr>`).join("") : `<tr><td colspan="4" class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</td></tr>`) +
+        PK.map(g => `<tr class="pk"><td><i class="ck" title="Pack済み">✓</i></td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(hmS(g.d))} ${nm(g.u)}</td></tr>`).join("") +
         `</tbody></table>${fc ? "" : `<div class="nd">Pack の記録はまだ読んでいません（1分ほどで出ます）</div>`}</div>`;
     }
     const pi = byPerson(insC);
@@ -7673,10 +7673,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-x .pb table{border-collapse:collapse;width:100%;font-size:12px}
 #pklDrill .tg-x .pb th{font-size:10.5px;color:#64748b;text-align:left;font-weight:700;padding:1px 6px 1px 0;border-bottom:1px solid #e5e7eb;white-space:nowrap}
 #pklDrill .tg-x .pb td{padding:1px 6px 1px 0;white-space:nowrap}
-#pklDrill .tg-x .tb{background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:4px 8px;margin:0 0 5px}
+#pklDrill .tg-x .tb{background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:4px 8px;margin:0 0 5px;min-width:0;overflow:hidden}
 #pklDrill .tg-x .tb .ttl{font-size:11.5px;font-weight:800;color:#334155;margin:1px 0 3px}#pklDrill .tg-x .tb .ttl .g{color:#15803d}
-#pklDrill .tg-x .tit{border-collapse:collapse;width:100%;font-size:12px}
-#pklDrill .tg-x .tit td{padding:2px 6px 2px 0;white-space:nowrap;border-bottom:1px solid #f1f5f9}#pklDrill .tg-x .tit td.q{text-align:right;font-weight:800;width:1%}
+#pklDrill .tg-x .tit{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}
+#pklDrill .tg-x .tit col.c1{width:22px}#pklDrill .tg-x .tit col.c3{width:26px}#pklDrill .tg-x .tit col.c4{width:40px}#pklDrill .tg-x .tit col.c5{width:44%}
+#pklDrill .tg-x .tit td{padding:2px 4px 2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #f1f5f9}#pklDrill .tg-x .tit td.q{text-align:right;font-weight:800;padding-right:6px}
+#pklDrill .tg-x .tit td:first-child{text-align:center;padding:2px 0}
+#pklDrill .tg-x .ck{font-style:normal;font-weight:900;color:#16a34a;font-size:13px}#pklDrill .tg-x .ck.pp{font-size:9.5px;color:#92400e;background:#fde68a;border-radius:3px;padding:0 2px}
 #pklDrill .tg-x .tit tr.pk td{background:#ecfdf5;color:#64748b}
 #pklDrill .tg-x .tk{font-style:normal;font-size:10.5px;font-weight:800;padding:0 5px;border-radius:4px;background:#fee2e2;color:#b91c1c}
 #pklDrill .tg-x .tk.pk{background:#16a34a;color:#fff}#pklDrill .tg-x .tk.pp{background:#fde68a;color:#92400e}#pklDrill .tg-x .tit tr.pp td{background:#fefce8}
