@@ -6102,7 +6102,7 @@ window.ODR = (function(){
 
   return {open, close, refresh, editCfg, setCol, decorate, goFloor, _tog, _stats: stats, _set: d => { data = d; paintAll(); },
     // 直近CPTのピック状況（PKL）から C4 のオーダーを読むため（2026-11-30）
-    _pick: () => ({data, cols, cpts, zoneOf, rowsOf, num, src})};
+    _pick: () => ({data, cols, cpts, zoneOf, rowsOf, num, src, curFlow})};
 })();
 </script>
 
@@ -6223,10 +6223,25 @@ window.PKL = (function(){
   const srcLine = () => { const P = c4(), at = P && P.data && P.data.at; if (!at) return ""; const m = Math.floor((Date.now() - at) / 60000);
     return `<span class="sub${m >= 8 ? " ng" : ""}">残り：${srcName()} ${hm(at)} 取得${m >= 3 ? `（${m}分前）` : ""}　／</span>`; };
   const srcName = () => { const P = c4(); return P && P.src === "c4" ? "C4" : "Rodeo"; };
+  // 過ぎた CPT（直近5つ）を CPT ボタンに出すか（＋ボタン。Pick状況・Pack待ち共通）
+  let showPast = (() => { try { return localStorage.getItem("pkl_show_past") === "1"; } catch (e) { return false; } })();
+  const setPast = v => { showPast = !!v; try { localStorage.setItem("pkl_show_past", showPast ? "1" : "0"); } catch (e) {} };
+  const pastBtn = (cls, attr) => `<span class="${cls} pst${showPast ? " on" : ""}" ${attr} title="${showPast ? "過ぎた CPT を隠す" : "過ぎた CPT（直近5つ）も出す"}">${showPast ? "−" : "＋"}</span>`;
+  // 過ぎた CPT（Earlier を除く直近5つ）：Rodeo の CPT ごとの流れ（flow）とトートから。Rodeo の表（rodeoOrder）では Passed にまとまっているので別に数える
+  function pastCpts(){
+    const now = Date.now(), P = c4(), CF = P && P.curFlow ? P.curFlow() : null, T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [];
+    const ts = new Set();
+    ((CF && CF.flow) || []).forEach(x => { const t = Number(x.t) || 0; if (t && t < now) ts.add(t); });
+    (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const t = Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0; if (t && t < now) ts.add(t); });
+    return [...ts].sort((a, b) => b - a).slice(0, 5).sort((a, b) => a - b);
+  }
   function cptList(){
     const P = c4(); if (!P || !P.data) return [];
     const now = Date.now();
-    return P.cpts().filter(x => x.t && !x.future).sort((a, b) => a.t - b.t).map(x => ({i:x.i, t:x.t, passed:x.t < now, next:x.next, label:hm(x.t)}));
+    const L = P.cpts().filter(x => x.t && !x.future).sort((a, b) => a.t - b.t).map(x => ({i:x.i, t:x.t, passed:x.t < now, next:x.next, label:hm(x.t)}));
+    if (!showPast) return L;
+    const have = new Set(L.map(x => minKey(x.t)));
+    return pastCpts().filter(t => !have.has(minKey(t))).map(t => ({i:null, t, passed:true, next:false, ext:true, label:hm(t)})).concat(L).sort((a, b) => a.t - b.t);
   }
   // 選んでいる CPT（複数可）。null＝全CPT
   function curCpts(){
@@ -6239,8 +6254,14 @@ window.PKL = (function(){
   // フロア・ゾーンのオーダー数（cpt＝null なら Future 以外の全CPT）
   function orders(f, z, cpts){
     const P = c4(); if (!P || !P.data) return 0;
-    const c = P.cols(), idx = cpts ? cpts.map(x => x.i) : P.cpts().filter(x => !x.future).map(x => x.i);
-    return P.rowsOf(f).filter(r => P.zoneOf(r, c) === z).reduce((s, r) => s + idx.reduce((a, i) => a + P.num(r[i]), 0), 0);
+    const c = P.cols(), idx = cpts ? cpts.filter(x => x.i != null).map(x => x.i) : P.cpts().filter(x => !x.future).map(x => x.i);
+    let n = idx.length ? P.rowsOf(f).filter(r => P.zoneOf(r, c) === z).reduce((s, r) => s + idx.reduce((a, i) => a + P.num(r[i]), 0), 0) : 0;
+    // 過ぎた CPT（Rodeo の表では Passed にまとまっている）：残りのビン（rodeoBins）から数える
+    const ext = cpts ? cpts.filter(x => x.i == null) : [];
+    if (ext.length && rbins && rbins.items){ const fn = f.replace("F", ""), zk = ("p" + fn + "-" + z).toLowerCase();
+      n += (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).map(x => Array.isArray(x) ? x : Object.values(x))
+        .filter(x => (String(x[1]).match(/^P-(\d+)-/i) || [])[1] === fn && aKey(x[2]) === zk && inCpt({t: Number(x[0]) || 0}, ext)).reduce((s, x) => s + (Number(x[3]) || 1), 0); }
+    return n;
   }
   const inCpt = (row, cpts) => !cpts || cpts.some(c => minKey(row.t) === minKey(c.t));
 
@@ -6486,7 +6507,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const holder = lease && Date.now() - lease.at < LEASE_MS ? (lease.pc === X_PC ? "このPC" : "PC " + lease.pc) : "なし";
     hd.innerHTML =
       `<h2>直近CPTのピック状況</h2>` +
-      `<div class="chips">${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}</span>`).join("")}` +
+      `<div class="chips">${pastBtn("chip", 'data-c="pst"')}${L.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-c="${x.t}">${esc(x.label)}</span>`).join("")}` +
       `<span class="chip all${sel.includes("all") ? " on" : ""}" data-c="all">全CPT</span>` + mulBtn("chip mul", 'data-c="mul"') + `</div>` +
       `<button class="go" id="pklGoPack" title="Pack待ち（Pick済み・未Pack）のトート一覧へ">Pack待ち ›</button>` +
       `<div class="src" title="データの取得時刻（${srcName()}・Picking Console）"><span class="${c4m != null && c4m >= 8 ? "ng" : ""}">${srcName()} ${c4at ? hm(c4at) : "未受信"}</span><br><span class="${stale ? "ng" : ""}">PC ${live && live.at ? hm(live.at) + (stale ? `（${age}分前）` : "") : "未受信"}</span></div>` +
@@ -6494,6 +6515,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       `<div class="clk">${hm(Date.now())}</div><button class="x" title="閉じる" id="pklX">×</button>`;
     hd.querySelectorAll(".chip").forEach(c => c.onclick = () => {
       const k = c.dataset.c;
+      if (k === "pst"){ setPast(!showPast); if (!showPast) sel = sel.filter(x => x === "all" || cptList().some(c2 => String(c2.t) === x)); if (!sel.length) sel = []; ensure(["rodeoTotes", "rodeoBins"]).then(paint); paint(); return; }
       if (k === "mul"){ setMulti(!cptMulti); if (!cptMulti) sel = oneOf(sel); paint(); return; }
       sel = pickCpt(sel, k);
       paint();
@@ -6774,7 +6796,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     // CPT の選択ボタン（Pick状況の盤面と同じ選択。複数選べる・もう一度押すと外す）
     const CL = cptList();
     const npAll = FLOORS.reduce((s, f) => s + npFl(B.F[f]), 0);   // 未付与は NonPick を除いた数を大きく（使う前に数える）
-    const ovChips = `<div class="ovc">${CL.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-oc="${x.t}">${esc(x.label)}</span>`).join("")}<span class="chip all${sel.includes("all") ? " on" : ""}" data-oc="all">全CPT</span>${mulBtn("chip mul", 'data-oc="mul"')}</div>`;
+    const ovChips = `<div class="ovc">${pastBtn("chip", 'data-oc="pst"')}${CL.map(x => `<span class="chip${sel.includes(String(x.t)) ? " on" : ""}${x.passed ? " past" : ""}" data-oc="${x.t}">${esc(x.label)}</span>`).join("")}<span class="chip all${sel.includes("all") ? " on" : ""}" data-oc="all">全CPT</span>${mulBtn("chip mul", 'data-oc="mul"')}</div>`;
     const back = ovFrom === "pack" ? `<button type="button" class="ovback" data-back title="Pack待ちのトート一覧へ戻る（選んでいる CPT のまま）">‹ Pack待ち</button>` : "";
     let h = `<div class="dk ov"><div class="dh">${back}<h3>全フロアの付与済み・未付与</h3>${ovChips}${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     h += `<div class="tiles"><div class="t"><div class="l">オーダー</div><div class="v">${nf(B.od)}</div>${npOd(B) ? `<div class="vnp">NonPick ${nf(npOd(B))}個含む</div>` : ""}</div>
@@ -6827,6 +6849,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     { const bk = el.querySelector("[data-back]"); if (bk) bk.onclick = () => { ovFrom = ""; tsel = sel.includes("all") ? ["all"] : sel.slice(); rfTotes(null, "", 0); }; }
     el.querySelectorAll("[data-oc]").forEach(c => c.onclick = () => {
       const k = c.dataset.oc;
+      if (k === "pst"){ setPast(!showPast); if (!showPast) sel = sel.filter(x => x === "all" || cptList().some(c2 => String(c2.t) === x)); ensure(["rodeoTotes", "rodeoBins"]).then(paint); paint(); return; }
       if (k === "mul"){ setMulti(!cptMulti); if (!cptMulti) sel = oneOf(sel); paint(); return; }
       sel = pickCpt(sel, k);
       paint();   // 盤面を描き直すと、開いている一覧も新しい CPT で描き直す（paintModal → overview0）
@@ -7205,7 +7228,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     // トートのある CPT ＋ オーダーの CPT（トートが0件の CPT もボタンに出す）
     const now = Date.now(), ts = [...new Set((Array.isArray(T0) ? T0 : Object.values(T0)).map(x0 => Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0).concat(cptList().filter(x => x.t >= now).map(x => x.t)))];
     const past = ts.filter(t => !t || t < now), up = ts.filter(t => t && t >= now).sort((a, b) => a - b), G = [];
-    if (past.length) G.push({key: "passed", label: "Passed", ts: past, past: true});
+    // ＋で過ぎた CPT（直近5つ）を1つずつ出す。それより前（Earlier など）は Passed にまとめる
+    const PX = showPast ? pastCpts() : [], rest = past.filter(t => !PX.some(x => minKey(x) === minKey(t)));
+    if (rest.length) G.push({key: "passed", label: "Passed", ts: rest, past: true});
+    PX.forEach(t => G.push({key: String(t), label: hm(t), full: new Date(t).toLocaleString("ja-JP"), ts: [t], past: true}));
     // ボタンは時刻だけ（1st などは付けない）。日付が変わる分は「翌」を小さく
     const today = new Date().toDateString();
     up.slice(0, 7).forEach(t => G.push({key: String(t), label: hm(t), pre: new Date(t).toDateString() !== today ? "翌" : "", full: new Date(t).toLocaleString("ja-JP"), ts: [t]}));
@@ -7265,7 +7291,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
       return `<div class="tg-col${L.length ? "" : " z"}"><div class="tg-h"><span class="f">${esc(f)}</span><span class="n">${nf(by[f].n)}<small>注文</small></span><span class="tt">トート ${L.length}</span>${pkLine(f)}</div>${L.map((o, k) => `<div class="tg-c${nextT && (o.ts || []).includes(nextT) ? " nx" : ""}" data-tote="${esc(o.id)}" data-ord="${o.ord}"${nextT && (o.ts || []).includes(nextT) ? ` title="直近のCPT（${hm(nextT)}）の商品が入っています"` : ""}><span class="no">${k + 1}</span><span class="id" title="${esc(o.id)}">${esc(o.id)}</span><span class="tg2">${stTag(o)}${cptTag(o.ts)}</span><b>${nf(o.n)}</b><i style="${dwStyle(o.h)}">${o.h}h</i></div>`).join("")}</div>`; }).join("");
-    const chips = `<div class="tg-chips">${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}"${g.full ? ` title="${esc(g.full)}"` : ""}>${g.pre ? `<small>${g.pre}</small>` : ""}${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all">全CPT</span>${mulBtn("tg-chip mul", 'data-tc="mul"')}</div>` +
+    const chips = `<div class="tg-chips">${pastBtn("tg-chip", 'data-tc="pst"')}${G.map(g => `<span class="tg-chip${!isAll && tsel.includes(g.key) ? " on" : ""}${g.past ? " past" : ""}" data-tc="${esc(g.key)}"${g.full ? ` title="${esc(g.full)}"` : ""}>${g.pre ? `<small>${g.pre}</small>` : ""}${esc(g.label)}</span>`).join("")}<span class="tg-chip all${isAll ? " on" : ""}" data-tc="all">全CPT</span>${mulBtn("tg-chip mul", 'data-tc="mul"')}</div>` +
       `<span class="tg-sum">合計 <b>${nf(tot)}</b>注文・トート <b>${nf(totT)}</b></span>`;
     // 上の数字のタイル（Pick状況と同じ：オーダー・付与済み・未付与（NonPick は下に小さく）・ピック中の人）
     const PB = pickBuild(isAll ? null : tsel);
@@ -7289,6 +7315,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     { const h3 = box.querySelector(".dh h3"); if (h3) h3.insertAdjacentHTML("afterend", chips);
       const sb = box.querySelector(".dh .sub"); if (sb) sb.textContent = sb.textContent.replace(/^残り：/, "").replace(/\s*取得/, "");
       box.querySelectorAll("[data-tc]").forEach(c => c.onclick = () => { const k = c.dataset.tc;
+        if (k === "pst"){ setPast(!showPast); if (!showPast){ const G2 = toteGroups((rtotes && rtotes.items) || []); tsel = (tsel || []).filter(x => x === "all" || G2.some(g => g.key === x)); if (!tsel.length) tsel = ["all"]; } rfTotes0(); return; }
         if (k === "mul"){ setMulti(!cptMulti); if (!cptMulti) tsel = oneOf(tsel); rfTotes0(); return; }
         tsel = pickCpt(tsel, k);
         rfTotes0(); }); }
@@ -7650,6 +7677,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-chip{flex:none;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:99px;padding:3px 9px;font-size:12.5px;font-weight:800;color:#334155;cursor:pointer;white-space:nowrap;user-select:none}
 #pklDrill .tg-chip:hover{border-color:#2563eb}
 #pklDrill .tg-chip.past{color:#dc2626}
+#pklDrill .tg-chip.pst,#pklDrill .ovc .chip.pst,#pklModal .chip.pst{min-width:30px;text-align:center;background:#fff;border:1.5px dashed #94a3b8;color:#475569;font-weight:900}
+#pklDrill .tg-chip.pst.on,#pklDrill .ovc .chip.pst.on,#pklModal .chip.pst.on{border-style:solid;border-color:#dc2626;color:#dc2626;background:#fef2f2}
 #pklDrill .tg-chip.on{background:#f59e0b;border-color:#f59e0b;color:#0f172a}
 #pklDrill .tg-chip.all{margin-left:4px}
 #pklDrill .tg-sum{flex:none;font-size:13px;font-weight:700;color:#334155;white-space:nowrap;padding-left:12px;border-left:1px solid #e5e7eb}#pklDrill .tg-sum b{font-size:18px;margin:0 2px}
