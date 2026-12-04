@@ -3848,7 +3848,8 @@ header.hcw .toolbar{flex-wrap:wrap!important;row-gap:6px}
 }
 @media (max-width:1300px){
   html body #pklDrill{padding:10px 8px}
-  html body #pklDrill.wide .dk{width:100%;max-height:calc(100vh - 20px)}
+  html body #pklDrill.wide{padding:8px}
+  html body #pklDrill.wide .dk{width:100%;height:calc(100vh - 16px);max-height:calc(100vh - 16px)}
   html body #pklDrill .dh{padding:10px 12px}
   html body #pklDrill .tg-find input{width:150px}
   html body #pklDrill .tg-grid{gap:5px}
@@ -7727,7 +7728,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-x .tcr b{font-variant-numeric:tabular-nums;text-align:right}#pklDrill .tg-x .tcr .ar{color:#94a3b8;font-size:10px;transition:transform .15s}#pklDrill .tg-x .tcr.on .ar{transform:rotate(90deg)}
 #pklDrill .tg-x .tci{margin:2px 0 4px 14px}
 #pklDrill .tg-x .tl .tn{margin-left:6px;font-size:11px;color:#15803d;font-weight:800}
-#pklDrill.wide .dk{width:96vw;max-width:1700px;box-sizing:border-box}
+/* Pack待ち（広い表示）：Pick状況の画面と同じ大きさで固定（トートの数で大きさを変えない） */
+#pklDrill.wide{padding:14px;align-items:flex-start}#pklDrill.wide .dk{width:min(1900px,100%);max-width:none;height:calc(100vh - 28px);max-height:calc(100vh - 28px);box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
 #pklDrill .tg-sum .t{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px}
 #pklDrill .tg-sum .t.tot{background:#fef9c3;border-color:#fde68a}
