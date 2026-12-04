@@ -6359,11 +6359,17 @@ window.PKL = (function(){
     w.style.zoom = "";
     // マスの高さ：人数から決めた高さ（ch0）に戻してから、画面の余りを各フロアの行に分けて縦に広げる
     const bo = w.querySelector(".board");
-    if (bo){ if (!bo.dataset.ch0) bo.dataset.ch0 = String(parseFloat(bo.style.getPropertyValue("--ch")) || 110); bo.style.setProperty("--ch", bo.dataset.ch0 + "px"); }
+    if (bo){ if (!bo.dataset.ch0) bo.dataset.ch0 = String(parseFloat(bo.style.getPropertyValue("--ch")) || 110); bo.style.setProperty("--ch", bo.dataset.ch0 + "px");
+      // 名前の札が切れないように：いちばん札の多いマスが全部入る高さまで広げる（文字の大きさで札の高さが変わるため、実際の高さを測る）
+      let need = 0;
+      bo.querySelectorAll(".c").forEach(c => { const p = c.querySelector(".pp"); if (!p || !p.children.length) return;
+        const cs2 = getComputedStyle(c), top = p.getBoundingClientRect().top - c.getBoundingClientRect().top;
+        need = Math.max(need, Math.ceil(top + p.scrollHeight + parseFloat(cs2.paddingBottom) + parseFloat(cs2.borderBottomWidth) + 2)); });
+      if (need > +bo.dataset.ch0){ bo.dataset.ch0 = String(need); bo.style.setProperty("--ch", need + "px"); } }
     const cs = getComputedStyle(bd), pk = bd.closest(".pk"), pmax = pk ? parseFloat(getComputedStyle(pk).maxHeight) : NaN;
     const bh = pk && isFinite(pmax) ? pmax - (pk.offsetHeight - bd.offsetHeight) : bd.clientHeight;
     const ah = bh - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, aw = bd.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    if (bo){ const n = bo.querySelectorAll(".gr").length, sp = ah - w.scrollHeight; if (n && sp > 8) bo.style.setProperty("--ch", Math.min(+bo.dataset.ch0 + Math.floor(sp / n), 420) + "px"); }
+    if (bo){ const n = bo.querySelectorAll(".gr").length, sp = ah - w.scrollHeight; if (n && sp > 8) bo.style.setProperty("--ch", Math.max(+bo.dataset.ch0, Math.min(+bo.dataset.ch0 + Math.floor(sp / n), 420)) + "px"); }
     const r = Math.min(1, ah / Math.max(1, w.scrollHeight), aw / Math.max(1, w.scrollWidth));
     if (r < 0.99) w.style.zoom = String(Math.max(0.55, Math.floor(r * 100) / 100));
   }
@@ -6417,6 +6423,10 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .k .kv{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
 #pklModal .fl .s .fnp{font-size:10px;font-weight:700;opacity:.85;margin-left:2px}
 #pklModal .k .knp{font-size:12px;font-weight:800;color:#64748b;margin-top:2px;white-space:nowrap}
+/* 上の数字のタイル：NonPick の行があってもなくても同じ高さ（NonPick は下の余白に重ねて出す。高さが変わると全体の縮み方＝字の大きさも変わるため） */
+html body #pklModal .k.k{padding-bottom:20px}
+#pklModal .k .kv{position:relative}
+#pklModal .k .kv .knp{position:absolute;top:100%;right:0;margin-top:1px;line-height:1.2}
 #pklModal .k.kp b{color:#0e7490}#pklModal .k.ng b{color:#dc2626}#pklModal .k.wn b{color:#c2410c}
 #pklModal .board{margin-top:10px;background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,.15);padding:10px 12px 10px}
 #pklModal .gh,#pklModal .gr{display:grid;grid-template-columns:140px repeat(var(--nc),minmax(0,1fr));gap:6px}
