@@ -6365,6 +6365,7 @@ window.PKL = (function(){
       bo.querySelectorAll(".c").forEach(c => { const p = c.querySelector(".pp"); if (!p || !p.children.length) return;
         const cs2 = getComputedStyle(c), top = p.getBoundingClientRect().top - c.getBoundingClientRect().top;
         need = Math.max(need, Math.ceil(top + p.scrollHeight + parseFloat(cs2.paddingBottom) + parseFloat(cs2.borderBottomWidth) + 2)); });
+      bo.querySelectorAll(".fl").forEach(fl => { need = Math.max(need, Math.ceil(fl.scrollHeight + 2)); });
       if (need > +bo.dataset.ch0){ bo.dataset.ch0 = String(need); bo.style.setProperty("--ch", need + "px"); } }
     const cs = getComputedStyle(bd), pk = bd.closest(".pk"), pmax = pk ? parseFloat(getComputedStyle(pk).maxHeight) : NaN;
     const bh = pk && isFinite(pmax) ? pmax - (pk.offsetHeight - bd.offsetHeight) : bd.clientHeight;
@@ -6421,7 +6422,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklModal .k b{flex:none;font-size:36px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.1}
 #pklModal .k b small{font-size:17px;margin-left:3px}
 #pklModal .k .kv{display:flex;flex-direction:column;align-items:flex-end;line-height:1}
-#pklModal .fl .s .fnp{font-size:10px;font-weight:700;opacity:.85;margin-left:2px}
+#pklModal .fl .s .fnp{font-size:11px;font-weight:700;opacity:.85}
 #pklModal .k .knp{font-size:12px;font-weight:800;color:#64748b;margin-top:2px;white-space:nowrap}
 /* 上の数字のタイル：NonPick の行があってもなくても同じ高さ（NonPick は下の余白に重ねて出す。高さが変わると全体の縮み方＝字の大きさも変わるため） */
 html body #pklModal .k.k{padding-bottom:20px}
@@ -6573,7 +6574,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     h += `<div class="board" style="--nc:${B.cols.length};--ch:${62 + maxP * 23}px"><div class="gh"><div></div>${B.cols.map(z => `<div>${esc(z)}</div>`).join("")}</div>`;
     FLOORS.forEach(f => {
       const X = B.F[f];
-      h += `<div class="gr"><div class="fl" style="background:${FCOL[f] || "#0f766e"}"><div class="n">${f}</div><div class="s">オーダー <b>${nf(X.od)}</b><br>付与 <b>${nf(X.as)}</b>・未付与 <b>${nf(X.un - npFl(X))}</b>${npFl(X) ? `<small class="fnp">（NP ${nf(npFl(X))}）</small>` : ""}<br>${X.n}人</div></div>`;
+      h += `<div class="gr"><div class="fl" style="background:${FCOL[f] || "#0f766e"}"><div class="n">${f}</div><div class="s">オーダー <b>${nf(X.od)}</b><br>付与 <b>${nf(X.as)}</b>・未付与 <b>${nf(X.un - npFl(X))}</b><br><small class="fnp"${npFl(X) ? "" : ` style="visibility:hidden"`}>NonPick ${nf(npFl(X))}件</small><br>${X.n}人</div></div>`;
       B.cols.forEach(z => {
         const C = X.cells[z];
         if (!C || (!C.od && !C.ps.length)) { h += `<div class="c zero"><div class="t"><span class="zn">${esc(z)}</span><span class="v">0</span></div></div>`; return; }
