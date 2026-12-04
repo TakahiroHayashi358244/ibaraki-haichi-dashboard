@@ -7453,106 +7453,53 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   }
   // トートを押したとき：toteLog（Picking Console 連携が1分ごとに残す記録）から、いつ・誰が・どこで
   function toteInfo(card){
-    const id = card.dataset.tote, r = R(), box = card.closest(".tg-col");
+    const id = card.dataset.tote;
     const old = card.nextElementSibling && card.nextElementSibling.classList.contains("tg-x") ? card.nextElementSibling : null;
     if (old){ old.remove(); card.classList.remove("on"); return; }
     card.classList.add("on");
-    const x = document.createElement("div"); x.className = "tg-x"; x.textContent = "読み込み中…"; card.after(x);
-    // 1行ずつ：状態 フロア 氏名 時刻（説明・ログイン名・配置は出さない）
+    const x = document.createElement("div"); x.className = "tg-x"; card.after(x);
+    // FC リサーチには新しく聞かない（Pack の確認で1分ごとに読んでいる分を使う）。Pick した人は toteLog（Firebase）から
+    const draw = o => { if (x.isConnected) x.innerHTML = toteBody(id, o); };
+    draw(undefined);
+    if (R()) toteRec(id).then(draw, () => draw(null));
+  }
+  // カードの下に出す中身：①トートの中身（Rodeo の CPT ごとの残り＋Pack済みの商品）②Pack した人・Pick した人
+  //   o：toteLog の記録（undefined＝読み込み中、null＝なし）
+  function toteBody(id, o){
     const tf = (id.match(/tsX(\d)F/i) || [])[1] ? id.match(/tsX(\d)F/i)[1] + "F" : "";
     const nm = u => esc(jpName(u, {n: u}) || u || "?");
     const fl = u => { const p = personOf(u), f = p ? floorOf(p) : ""; return f ? String(f).replace(/^(\d)$/, "$1F") : tf; };
-    // 名前の横に会社名。Pick の名前を押すと、その人がこのトートに入れた商品の BIN（エリア）を出す
-    const line = (st, cls, f, u, t) => { const co = coOf(u);
-      return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　${cls === "s-i" || cls === "s-w" ? `<a class="pu" data-pu="${esc(u)}" title="押すとこのトートの中身を表示（Pack 済みの商品は色を変えて下に）">${nm(u)}</a>` : `<b>${nm(u)}</b>`}${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}</div>`; };
-    const bind = () => x.querySelectorAll("[data-pu]").forEach(a => a.onclick = ev => { ev.stopPropagation(); pickBins(id, a.dataset.pu, a.closest(".tl")); });
-    const fc = fcrCache[fKey(id)]; let lines = "", hasPick = false;
-    if (fc && fc.rows){
-      const C = toteCycle(id, fc.rows), pk = byPerson(C.packs), pi = byPerson(C.picks);
-      const cur = pk.slice().sort((a, b) => a.b < b.b ? 1 : -1)[0];   // いま Pack している人だけ
-      if (cur) lines += line("Pack中", "s-w", fl(cur.u), cur.u, hmS(cur.b));
-      lines += pi.map(o => line("Pick", "s-i", tf, o.u, hmS(o.b || o.a))).join(""); hasPick = pi.length > 0;
-    }
-    // FC リサーチに Pick の記録がないとき（Pack中でも）は、Picking Console の記録から Pick した人を出す
-    if (hasPick || !r){ x.innerHTML = lines || `<div class="nd">記録なし</div>`; bind(); return; }
-    if (lines){ x.innerHTML = lines; bind(); }
-    toteRec(id).then(o => {
-      const pl = o ? line("Pick", "s-i", o.f || tf, o.u, hm(o.e || o.s)) : "";
-      x.innerHTML = lines + pl || `<div class="nd">記録なし</div>`; bind();
-    }, () => { x.innerHTML = lines || `<div class="nd">記録なし</div>`; bind(); });
-  }
-  // Pick した BIN：FC リサーチの在庫履歴で、このトートの今の中身のうち、その人が入れた行（旧ビン＝ピックした BIN）
-  // 名前を押したとき：まず Rodeo のデータ（手元にある）でこのトートの中身を CPT ごとの個数ですぐ出す。BIN は「BIN を調べる」で FC リサーチへ
-  function toteRodeo(id){
-    const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], now = Date.now(), m = {};
-    (Array.isArray(T0) ? T0 : Object.values(T0)).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => String(x[1]) === id).forEach(x => {
-      const t = Number(x[0]) || 0, k = t, o = m[k] || (m[k] = {t, q: 0, dw: x[4] || "", pp: x[5] || "", wp: new Set()}); o.q += Number(x[3]) || 1; if (x[6]) o.wp.add(String(x[6])); });
-    const L = Object.values(m).sort((a, b) => a.t - b.t);
-    if (!L.length) return `<div class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</div>`;
-    const WP = {I: "Pick中", T: "移動中", D: "到着"}, tot = L.reduce((s2, o) => s2 + o.q, 0);
-    return `<table style="width:auto"><thead><tr><th>CPT</th><th style="text-align:right;padding-left:14px">個数</th></tr></thead><tbody>` +
-      L.map(o => { const ov = !o.t || o.t < now, d = o.t ? new Date(o.t) : null;
-        return `<tr><td style="${ov ? "color:#dc2626;font-weight:800" : ""}">${!o.t ? "超過" : (d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : "") + hm(o.t)}</td><td style="text-align:right;font-weight:800;padding-left:14px">${nf(o.q)}</td></tr>`; }).join("") +
-      `<tr><td style="font-weight:800;border-top:1px solid #cbd5e1">合計</td><td style="text-align:right;font-weight:900;border-top:1px solid #cbd5e1;padding-left:14px">${nf(tot)}</td></tr></tbody></table>`;
-  }
-  async function pickBins(id, u, ln){
-    if (!ln) return;
-    const old = ln.nextElementSibling && ln.nextElementSibling.classList.contains("pb") ? ln.nextElementSibling : null;
-    if (old){ old.remove(); return; }
-    const b = document.createElement("div"); b.className = "pb"; ln.after(b);
-    b.innerHTML = `<div class="ttl">まだ Pack していない分（Rodeo・CPT ごと）</div>` + toteRodeo(id) + `<div class="ti"><div class="nd" style="color:#b45309;font-weight:800">中身を FC リサーチで確認中…</div></div>`;
-    const ti = b.querySelector(".ti");
-    try {
-      const c = fcrCache[fKey(id)], fresh = c && c.rows && Date.now() - (c.at || 0) < 60000;
-      const rows = fresh ? c.rows : ((await fcrOf([id], {maxAge: 60000, lane: "f"}))[fKey(id)] || (fcrCache[fKey(id)] || {}).rows || []);
-      if (b.isConnected) ti.innerHTML = toteItems(id, rows);
-    } catch (e){ ti.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
-  }
-  // トートの今の中身（FC リサーチ）：入れた商品ごとに、Pack 済み（トートから出た）かどうか。Pack 済みは色を変えて下にまとめる
-  //   同じ FN SKU が何回かに分けて入ったときは、早く入れた分から順に Pack 済みに当てる
-  function toteItems(id, rows){
-    const asc = (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0;
-    const ins = rows.filter(r => r.nb === id && r.ob !== id).sort(asc), outs = rows.filter(r => r.ob === id && r.nb !== id).sort(asc);
-    const lastIn = ins.length ? ins[ins.length - 1].d : "", prevEnd = outs.filter(r => r.d < lastIn).map(r => r.d).pop() || "";
-    const I = ins.filter(r => r.d > prevEnd), O = outs.filter(r => r.d > prevEnd);
-    if (!I.length) return `<div class="nd">FC リサーチに、このトートに入れた記録がありません</div>`;
-    const G = new Map();
-    I.forEach(r => { const k = (r.fn || "") + "|" + (r.ob || ""), g = G.get(k) || {fn: r.fn || "", ob: r.ob || "", u: r.u, a: r.d, q: 0, done: 0, pu: "", pd: ""}; g.q += Number(r.q) || 1; if (r.d < g.a) g.a = r.d; G.set(k, g); });
-    const P = {}; O.forEach(r => { const o = P[r.fn || ""] || (P[r.fn || ""] = {q: 0, L: []}); o.q += Number(r.q) || 1; o.L.push(r); });
-    const L = [...G.values()].sort((x, y) => x.a < y.a ? -1 : 1);
-    L.forEach(g => { const o = P[g.fn]; if (!o || o.q <= 0) return; g.done = Math.min(g.q, o.q); o.q -= g.done; const last = o.L[o.L.length - 1]; g.pu = last.u; g.pd = last.d; g.to = last.nb; });
-    const area = bn => { const m = String(bn || "").match(/^P-(\d+)-([A-Z])/i); return m ? `${m[1]}F-${m[2].toUpperCase()}` : ""; };
-    const tot = L.reduce((s2, g) => s2 + g.q, 0), dn = L.reduce((s2, g) => s2 + g.done, 0);
-    const nm = u => esc(jpName(u, {n: ""}) || u || "");
-    const row = g => { const st = g.done >= g.q ? "pk" : g.done ? "pp" : "";
-      return `<tr class="${st}"><td>${st === "pk" ? `<em class="tk pk">Pack済み</em>` : st === "pp" ? `<em class="tk pp">${nf(g.done)}/${nf(g.q)} 済み</em>` : `<em class="tk">残り</em>`}</td>` +
-        `<td class="bn">${esc(g.fn)}</td><td style="text-align:right;font-weight:800">${nf(g.q)}</td><td>${esc(area(g.ob))}</td><td>${esc(hmS(g.a))} ${nm(g.u)}</td>` +
-        `<td>${g.done ? `${esc(hmS(g.pd))} ${nm(g.pu)}${/^ts/i.test(g.to || "") ? `<small>（${esc(g.to)} へ移動）</small>` : ""}` : ""}</td></tr>`; };
-    const rest = L.filter(g => g.done < g.q), fin = L.filter(g => g.done >= g.q);
-    return `<div class="ttl">中身（FC リサーチ）　入れた <b>${nf(tot)}</b>個・<span style="color:#15803d">Pack済み <b>${nf(dn)}</b></span>・残り <b>${nf(tot - dn)}</b></div>` +
-      `<table class="tit"><thead><tr><th></th><th>FN SKU</th><th style="text-align:right">個数</th><th>エリア</th><th>Pick</th><th>Pack</th></tr></thead><tbody>${rest.concat(fin).map(row).join("")}</tbody></table>`;
-  }
-  async function pickBinsFcr(id, u, b){
-    const fb = b.querySelector("[data-fbin]"); if (fb) fb.remove();
-    const box = document.createElement("div"); box.style.marginTop = "6px"; box.innerHTML = `<div class="nd" style="color:#b45309;font-weight:800">FC リサーチで確認中…</div>`; b.appendChild(box);
-    try {
-      const H = await fcrOf([id], {maxAge: 60000, lane: "f"}), rows = H[fKey(id)] || (fcrCache[fKey(id)] || {}).rows || [];
-      const P = toteCycle(id, rows).picks.filter(r => String(r.u) === String(u)).sort((a, c) => a.d < c.d ? -1 : 1);
-      if (!P.length){
-        const o = await toteRec(id).catch(() => null);
-        box.innerHTML = o && (o.l || o.as || o.pa) ? `<div class="nd">FC リサーチに記録がまだありません。Picking Console：エリア ${esc(String(o.as || o.pa || "").split(",").filter(Boolean).join("・") || "-")}${o.l ? `　最後のロケ <span class="bn">${esc(o.l)}</span>` : ""}</div>` : `<div class="nd">記録がありません</div>`;
-        return;
-      }
-      const area = bn => { const m = String(bn || "").match(/^P-(\d+)-([A-Z])/i); return m ? `${m[1]}F-${m[2].toUpperCase()}` : ""; };
-      // FC リサーチは1個ずつ1行なので、同じ BIN・同じ商品はまとめる（時刻は最初〜最後）
-      const G = new Map();
-      P.forEach(r => { const k = (r.ob || "") + "|" + (r.fn || ""), g = G.get(k) || {ob: r.ob, fn: r.fn, a: r.d, b: r.d, q: 0}; g.q += Number(r.q) || 1; if (r.d < g.a) g.a = r.d; if (r.d > g.b) g.b = r.d; G.set(k, g); });
-      const L = [...G.values()].sort((x, y) => x.a < y.a ? -1 : 1), q = L.reduce((s, g) => s + g.q, 0);
-      const tm = g => hmS(g.a) + (hmS(g.b) !== hmS(g.a) ? "〜" + hmS(g.b) : "");
-      box.innerHTML = `<table><thead><tr><th>時刻</th><th>エリア</th><th>BIN</th><th>FN SKU</th><th style="text-align:right">個数</th></tr></thead><tbody>` +
-        L.map(g => `<tr><td>${esc(tm(g))}</td><td>${esc(area(g.ob))}</td><td class="bn">${esc(g.ob || "")}</td><td class="bn">${esc(g.fn || "")}</td><td style="text-align:right;font-weight:800">${nf(g.q)}</td></tr>`).join("") +
-        `</tbody></table><div class="nd" style="margin-top:2px">計 ${nf(q)}個・${L.length}か所</div>`;
-    } catch (e){ box.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
+    const line = (st, cls, f, u, t, n) => { const co = coOf(u);
+      return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　<b>${nm(u)}</b>${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}${n ? `<small class="tn">${nf(n)}個</small>` : ""}</div>`; };
+    const fc = fcrCache[fKey(id)], rows = (fc && fc.rows) || [];
+    const C = toteCycle(id, rows), pi = byPerson(C.picks);
+    // 今の回の Pack（トートから出した行）：入れた記録（FC リサーチ）か Pick を始めた時刻（toteLog）より後。どちらもなければ、直近の Pack から2時間以上あいたところまで
+    const outs = rows.filter(r => r.ob === id && r.nb !== id).sort((a, b) => a.d < b.d ? 1 : -1);
+    const ins = rows.filter(r => r.nb === id && r.ob !== id).map(r => r.d).sort();
+    const jst = ms => new Date(ms + 9 * 3600000).toISOString().replace("T", " ").slice(0, 19);
+    let since = ins.length ? ins[0] : o && (o.s || o.e) ? jst((o.s || o.e) - 10 * 60000) : "";
+    let packs;
+    if (since) packs = outs.filter(r => r.d > since);
+    else { packs = []; let prev = Date.now(); for (const r of outs){ const t = jstMs(r.d); if (prev - t > 2 * 3600000) break; packs.push(r); prev = t; } }
+    // ① 中身
+    const P0 = c4(), T0 = (rtotes && rtotes.items) || (P0 && P0.data && P0.data.totes) || [], now = Date.now(), m = {};
+    (Array.isArray(T0) ? T0 : Object.values(T0)).map(v => Array.isArray(v) ? v : Object.values(v)).filter(v => String(v[1]) === id).forEach(v => {
+      const t = Number(v[0]) || 0, e = m[t] || (m[t] = {t, q: 0}); e.q += Number(v[3]) || 1; });
+    const L = Object.values(m).sort((a, b) => a.t - b.t), rest = L.reduce((s2, e) => s2 + e.q, 0);
+    const G = new Map(); packs.slice().reverse().forEach(r => { const k = r.fn || "?", g = G.get(k) || {fn: k, q: 0, u: r.u, d: r.d}; g.q += Number(r.q) || 1; g.u = r.u; g.d = r.d; G.set(k, g); });
+    const PK = [...G.values()].sort((a, b) => a.d < b.d ? 1 : -1), done = PK.reduce((s2, g) => s2 + g.q, 0);
+    const cpt = t => { if (!t) return `<span style="color:#dc2626;font-weight:800">超過</span>`; const d = new Date(t), ov = t < now;
+      return `<span style="${ov ? "color:#dc2626;font-weight:800" : ""}">${d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : ""}${hm(t)}</span>`; };
+    let h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(rest + done)}</b>個${done ? `（残り <b>${nf(rest)}</b>・<span class="g">Pack済み <b>${nf(done)}</b></span>）` : ""}</div><table class="tit"><tbody>` +
+      (L.length ? L.map(e => `<tr><td><em class="tk">残り</em></td><td>${cpt(e.t)} CPT</td><td class="q">${nf(e.q)}</td><td></td></tr>`).join("") : `<tr><td colspan="4" class="nd">Rodeo の Pack待ちにこのトートの商品はありません（Pack 済みの可能性）</td></tr>`) +
+      PK.map(g => `<tr class="pk"><td><em class="tk pk">Pack済み</em></td><td class="bn">${esc(g.fn)}</td><td class="q">${nf(g.q)}</td><td>${esc(hmS(g.d))} ${nm(g.u)}</td></tr>`).join("") +
+      `</tbody></table>${fc ? "" : `<div class="nd">Pack の記録はまだ読んでいません（1分ほどで出ます）</div>`}</div>`;
+    // ② 人：Pack した人（新しい順）→ Pick した人
+    let ppl = byPerson(packs).sort((a, b) => a.b < b.b ? 1 : -1).map(p => line("Pack", "s-w", fl(p.u), p.u, hmS(p.b), p.n)).join("");
+    if (pi.length) ppl += pi.map(p => line("Pick", "s-i", tf, p.u, hmS(p.b || p.a))).join("");
+    else if (o) ppl += line("Pick", "s-i", o.f || tf, o.u, hm(o.e || o.s));
+    else if (o === undefined) ppl += `<div class="nd">Pick した人を読み込み中…</div>`;
+    return h + `<div class="tp">${ppl || `<div class="nd">Pick・Pack の記録がありません</div>`}</div>`;
   }
   // ---- マスタPCの Rodeo 画面に頼む（押したときだけ）。rodeoReq/<PC> に書き、rodeoRes/<PC> の返事を待つ ----
   // 依頼の口（lane）ごとに順番待ち。逆引きは別の口（rodeoReq/<PC>_f）を使い、Pack の確認の後ろで待たないようにする
@@ -7706,13 +7653,14 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-x .pb table{border-collapse:collapse;width:100%;font-size:12px}
 #pklDrill .tg-x .pb th{font-size:10.5px;color:#64748b;text-align:left;font-weight:700;padding:1px 6px 1px 0;border-bottom:1px solid #e5e7eb;white-space:nowrap}
 #pklDrill .tg-x .pb td{padding:1px 6px 1px 0;white-space:nowrap}
-#pklDrill .tg-x .pb .ttl{font-size:11px;font-weight:800;color:#334155;margin:2px 0}
-#pklDrill .tg-x .pb .ti{margin-top:6px;padding-top:4px;border-top:1px dashed #cbd5e1}
-#pklDrill .tg-x .pb .tit td small{color:#64748b;margin-left:3px}
-#pklDrill .tg-x .pb .tit tr.pk td{background:#ecfdf5;color:#64748b}
-#pklDrill .tg-x .pb .tit tr.pp td{background:#fefce8}
-#pklDrill .tg-x .pb .tk{font-style:normal;font-size:10.5px;font-weight:800;padding:0 5px;border-radius:4px;background:#fee2e2;color:#b91c1c}
-#pklDrill .tg-x .pb .tk.pk{background:#16a34a;color:#fff}#pklDrill .tg-x .pb .tk.pp{background:#fde68a;color:#92400e}
+#pklDrill .tg-x .tb{background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:4px 8px;margin:0 0 5px}
+#pklDrill .tg-x .tb .ttl{font-size:11.5px;font-weight:800;color:#334155;margin:1px 0 3px}#pklDrill .tg-x .tb .ttl .g{color:#15803d}
+#pklDrill .tg-x .tit{border-collapse:collapse;width:100%;font-size:12px}
+#pklDrill .tg-x .tit td{padding:2px 6px 2px 0;white-space:nowrap;border-bottom:1px solid #f1f5f9}#pklDrill .tg-x .tit td.q{text-align:right;font-weight:800;width:1%}
+#pklDrill .tg-x .tit tr.pk td{background:#ecfdf5;color:#64748b}
+#pklDrill .tg-x .tk{font-style:normal;font-size:10.5px;font-weight:800;padding:0 5px;border-radius:4px;background:#fee2e2;color:#b91c1c}
+#pklDrill .tg-x .tk.pk{background:#16a34a;color:#fff}
+#pklDrill .tg-x .tl .tn{margin-left:6px;font-size:11px;color:#15803d;font-weight:800}
 #pklDrill.wide .dk{width:96vw;max-width:1700px;box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
 #pklDrill .tg-sum .t{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px}
