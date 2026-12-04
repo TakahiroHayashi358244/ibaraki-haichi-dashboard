@@ -6357,7 +6357,13 @@ window.PKL = (function(){
   function fitBoard(bd){
     const w = bd && bd.querySelector(".fitw"); if (!w) return;
     w.style.zoom = "";
-    const cs = getComputedStyle(bd), ah = bd.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, aw = bd.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    // マスの高さ：人数から決めた高さ（ch0）に戻してから、画面の余りを各フロアの行に分けて縦に広げる
+    const bo = w.querySelector(".board");
+    if (bo){ if (!bo.dataset.ch0) bo.dataset.ch0 = String(parseFloat(bo.style.getPropertyValue("--ch")) || 110); bo.style.setProperty("--ch", bo.dataset.ch0 + "px"); }
+    const cs = getComputedStyle(bd), pk = bd.closest(".pk"), pmax = pk ? parseFloat(getComputedStyle(pk).maxHeight) : NaN;
+    const bh = pk && isFinite(pmax) ? pmax - (pk.offsetHeight - bd.offsetHeight) : bd.clientHeight;
+    const ah = bh - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 4, aw = bd.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (bo){ const n = bo.querySelectorAll(".gr").length, sp = ah - w.scrollHeight; if (n && sp > 8) bo.style.setProperty("--ch", Math.min(+bo.dataset.ch0 + Math.floor(sp / n), 420) + "px"); }
     const r = Math.min(1, ah / Math.max(1, w.scrollHeight), aw / Math.max(1, w.scrollWidth));
     if (r < 0.99) w.style.zoom = String(Math.max(0.55, Math.floor(r * 100) / 100));
   }
@@ -6589,13 +6595,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
       });
       h += `</div>`;
     });
-    h += `<div class="lg"><span><i class="sw" style="background:#fef9c3;border-color:#fef9c3"></i>付与されているロケ</span>` +
-      `<span><i class="p" style="--pc:#2563eb">名前 3</i>このロケでピック中（色は人ごと・数字は付与数）</span>` +
-      (B.cpt ? `<span><i class="p" style="--pc:#2563eb">名前 0<small style="margin-left:4px;font-size:10px;background:rgba(255,255,255,.28);border-radius:4px;padding:0 4px">全12</small></i>全CPTの Pick 指示（選んだCPT以外も含む）</span>` : "") +
-      `<span><i class="p away" style="--pc:#2563eb">名前 2</i>付与あり・今は別ロケ</span>` +
-      `<span><i class="p stop" style="--pc:#2563eb">名前 1</i>停止中</span>` +
-      `<span><i class="rsv" style="font-style:normal">予約 2人</i>FC Eligibility で付与（今のゾーンの後に来る人。押すと名前）</span>` +
-      `<span>付与なしのロケ：オーダー数の色 <b style="color:#d97706">1〜5</b>・<b style="color:#ea580c">6〜11</b>・<b style="color:#dc2626">12以上</b></span><span>バー＝<b style="color:#3b82f6">付与済み（薄い青）</b>／<b style="color:#f87171">未付与（薄い赤）</b>（オーダーのないロケは出さない）</span></div></div>`;
+    // 凡例（説明の行）は出さない（2026-12-04）。その分マスを縦に広げる（fitBoard）
     h += `</div>`;   // .fitw（ここまでを画面に収める）
     const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
     h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
@@ -7308,7 +7308,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const pkLine = f => { if (!PF) return ""; const X = PF[f]; if (!X) return `<span class="pk2"><i>未ピック</i> —</span>`;
       // NonPick（Pick できない）があるときは未付与の後ろに（NonPick ○）
       const np = Object.values(X.cells || {}).reduce((s, C) => s + Math.min(C.np || 0, C.un || 0), 0);
-      return `<span class="pk2"><i>未ピック</i><b>${nf(X.od)}</b><span class="pkn">${X.n}人</span><em>付与 <b>${nf(X.as)}</b>＋<span class="${X.un - np ? "un" : ""}">未付与 <b>${nf(X.un - np)}</b></span>${np ? `＋<span class="npc">NonPick <b>${nf(np)}</b></span>` : ""}</em></span>`; };
+      // 未ピックは Pick できる数（NonPick を除く）。NonPick は数字の横に（NonPick ○件）
+      return `<span class="pk2"><i>未ピック</i><b>${nf(X.od - np)}</b>${np ? `<span class="npc" style="font-size:12px;font-weight:800;margin-left:4px">（NonPick ${nf(np)}件）</span>` : ""}<span class="pkn">${X.n}人</span><em>付与 <b>${nf(X.as)}</b>＋<span class="${X.un - np ? "un" : ""}">未付与 <b>${nf(X.un - np)}</b></span></em></span>`; };
     const cols = fls.map(f => { const L0 = [...by[f].m.values()].sort((a, b) => tKey(a) - tKey(b) || b.n - a.n || b.h - a.h || a.id.localeCompare(b.id));
       L0.forEach((o, k) => o.ord = k);
       const L = L0.slice().sort((a, b) => (a.st === "I" ? 1 : 2) - (b.st === "I" ? 1 : 2) || a.ord - b.ord);
