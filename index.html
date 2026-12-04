@@ -7464,7 +7464,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const fl = u => { const p = personOf(u), f = p ? floorOf(p) : ""; return f ? String(f).replace(/^(\d)$/, "$1F") : tf; };
     // 名前の横に会社名。Pick の名前を押すと、その人がこのトートに入れた商品の BIN（エリア）を出す
     const line = (st, cls, f, u, t) => { const co = coOf(u);
-      return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　${cls === "s-i" ? `<a class="pu" data-pu="${esc(u)}" title="押すとこのトートの中身（CPTごとの個数）を表示">${nm(u)}</a>` : `<b>${nm(u)}</b>`}${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}</div>`; };
+      return `<div class="tl"><em class="st ${cls}">${st}</em> <b>${esc(f)}</b>　${cls === "s-i" || cls === "s-w" ? `<a class="pu" data-pu="${esc(u)}" title="押すとこのトートの中身を表示（Pack 済みの商品は色を変えて下に）">${nm(u)}</a>` : `<b>${nm(u)}</b>`}${co ? `<span class="co">${esc(co)}</span>` : ""}　${esc(t)}</div>`; };
     const bind = () => x.querySelectorAll("[data-pu]").forEach(a => a.onclick = ev => { ev.stopPropagation(); pickBins(id, a.dataset.pu, a.closest(".tl")); });
     const fc = fcrCache[fKey(id)]; let lines = "", hasPick = false;
     if (fc && fc.rows){
@@ -7500,7 +7500,37 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     const old = ln.nextElementSibling && ln.nextElementSibling.classList.contains("pb") ? ln.nextElementSibling : null;
     if (old){ old.remove(); return; }
     const b = document.createElement("div"); b.className = "pb"; ln.after(b);
-    b.innerHTML = toteRodeo(id);
+    b.innerHTML = `<div class="ttl">まだ Pack していない分（Rodeo・CPT ごと）</div>` + toteRodeo(id) + `<div class="ti"><div class="nd" style="color:#b45309;font-weight:800">中身を FC リサーチで確認中…</div></div>`;
+    const ti = b.querySelector(".ti");
+    try {
+      const c = fcrCache[fKey(id)], fresh = c && c.rows && Date.now() - (c.at || 0) < 60000;
+      const rows = fresh ? c.rows : ((await fcrOf([id], {maxAge: 60000, lane: "f"}))[fKey(id)] || (fcrCache[fKey(id)] || {}).rows || []);
+      if (b.isConnected) ti.innerHTML = toteItems(id, rows);
+    } catch (e){ ti.innerHTML = `<div class="nd" style="color:#dc2626">${esc(e.message || e)}</div>`; }
+  }
+  // トートの今の中身（FC リサーチ）：入れた商品ごとに、Pack 済み（トートから出た）かどうか。Pack 済みは色を変えて下にまとめる
+  //   同じ FN SKU が何回かに分けて入ったときは、早く入れた分から順に Pack 済みに当てる
+  function toteItems(id, rows){
+    const asc = (a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0;
+    const ins = rows.filter(r => r.nb === id && r.ob !== id).sort(asc), outs = rows.filter(r => r.ob === id && r.nb !== id).sort(asc);
+    const lastIn = ins.length ? ins[ins.length - 1].d : "", prevEnd = outs.filter(r => r.d < lastIn).map(r => r.d).pop() || "";
+    const I = ins.filter(r => r.d > prevEnd), O = outs.filter(r => r.d > prevEnd);
+    if (!I.length) return `<div class="nd">FC リサーチに、このトートに入れた記録がありません</div>`;
+    const G = new Map();
+    I.forEach(r => { const k = (r.fn || "") + "|" + (r.ob || ""), g = G.get(k) || {fn: r.fn || "", ob: r.ob || "", u: r.u, a: r.d, q: 0, done: 0, pu: "", pd: ""}; g.q += Number(r.q) || 1; if (r.d < g.a) g.a = r.d; G.set(k, g); });
+    const P = {}; O.forEach(r => { const o = P[r.fn || ""] || (P[r.fn || ""] = {q: 0, L: []}); o.q += Number(r.q) || 1; o.L.push(r); });
+    const L = [...G.values()].sort((x, y) => x.a < y.a ? -1 : 1);
+    L.forEach(g => { const o = P[g.fn]; if (!o || o.q <= 0) return; g.done = Math.min(g.q, o.q); o.q -= g.done; const last = o.L[o.L.length - 1]; g.pu = last.u; g.pd = last.d; g.to = last.nb; });
+    const area = bn => { const m = String(bn || "").match(/^P-(\d+)-([A-Z])/i); return m ? `${m[1]}F-${m[2].toUpperCase()}` : ""; };
+    const tot = L.reduce((s2, g) => s2 + g.q, 0), dn = L.reduce((s2, g) => s2 + g.done, 0);
+    const nm = u => esc(jpName(u, {n: ""}) || u || "");
+    const row = g => { const st = g.done >= g.q ? "pk" : g.done ? "pp" : "";
+      return `<tr class="${st}"><td>${st === "pk" ? `<em class="tk pk">Pack済み</em>` : st === "pp" ? `<em class="tk pp">${nf(g.done)}/${nf(g.q)} 済み</em>` : `<em class="tk">残り</em>`}</td>` +
+        `<td class="bn">${esc(g.fn)}</td><td style="text-align:right;font-weight:800">${nf(g.q)}</td><td>${esc(area(g.ob))}</td><td>${esc(hmS(g.a))} ${nm(g.u)}</td>` +
+        `<td>${g.done ? `${esc(hmS(g.pd))} ${nm(g.pu)}${/^ts/i.test(g.to || "") ? `<small>（${esc(g.to)} へ移動）</small>` : ""}` : ""}</td></tr>`; };
+    const rest = L.filter(g => g.done < g.q), fin = L.filter(g => g.done >= g.q);
+    return `<div class="ttl">中身（FC リサーチ）　入れた <b>${nf(tot)}</b>個・<span style="color:#15803d">Pack済み <b>${nf(dn)}</b></span>・残り <b>${nf(tot - dn)}</b></div>` +
+      `<table class="tit"><thead><tr><th></th><th>FN SKU</th><th style="text-align:right">個数</th><th>エリア</th><th>Pick</th><th>Pack</th></tr></thead><tbody>${rest.concat(fin).map(row).join("")}</tbody></table>`;
   }
   async function pickBinsFcr(id, u, b){
     const fb = b.querySelector("[data-fbin]"); if (fb) fb.remove();
@@ -7676,6 +7706,13 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 #pklDrill .tg-x .pb table{border-collapse:collapse;width:100%;font-size:12px}
 #pklDrill .tg-x .pb th{font-size:10.5px;color:#64748b;text-align:left;font-weight:700;padding:1px 6px 1px 0;border-bottom:1px solid #e5e7eb;white-space:nowrap}
 #pklDrill .tg-x .pb td{padding:1px 6px 1px 0;white-space:nowrap}
+#pklDrill .tg-x .pb .ttl{font-size:11px;font-weight:800;color:#334155;margin:2px 0}
+#pklDrill .tg-x .pb .ti{margin-top:6px;padding-top:4px;border-top:1px dashed #cbd5e1}
+#pklDrill .tg-x .pb .tit td small{color:#64748b;margin-left:3px}
+#pklDrill .tg-x .pb .tit tr.pk td{background:#ecfdf5;color:#64748b}
+#pklDrill .tg-x .pb .tit tr.pp td{background:#fefce8}
+#pklDrill .tg-x .pb .tk{font-style:normal;font-size:10.5px;font-weight:800;padding:0 5px;border-radius:4px;background:#fee2e2;color:#b91c1c}
+#pklDrill .tg-x .pb .tk.pk{background:#16a34a;color:#fff}#pklDrill .tg-x .pb .tk.pp{background:#fde68a;color:#92400e}
 #pklDrill.wide .dk{width:96vw;max-width:1700px;box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
 #pklDrill .tg-sum .t{flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:6px 12px}
