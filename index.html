@@ -6713,6 +6713,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
 
   // ---- 全フロアの付与済み・未付与の一覧（上の数字を押したとき）。各フロア最大10件 ----
   const OV_MAX = 10;
+  // 画面を閉じる（× や外側）：Pack待ちから開いた一覧・フロアの詳細は、Pick状況と同じように元の Pack待ちに戻る
+  function dkClose(el){
+    if (ovFrom === "pack" && !el.querySelector(".tg-grid")){ ovFrom = ""; tsel = sel.includes("all") ? ["all"] : sel.slice(); rfTotes(null, "", 0); return; }
+    ovFrom = ""; el.remove();
+  }
   let ovFrom = "";   // "pack"＝Pack待ちから開いた（戻るボタンを出す）
   function ovCss(){
     if (document.getElementById("pklOvCss")) return;
@@ -6791,8 +6796,9 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   function overview0(B, key, klabel, first){
     drillCss(); ovCss(); if (first) { rebuild(); loadRadio(); }
     let el = document.getElementById("pklDrill");
-    if (!el){ if (!first) return; el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    if (!el){ if (!first) return; el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) dkClose(el); }); document.body.appendChild(el); }
     const old = el.querySelector(".dk"); if (!first && !(old && old.classList.contains("ov"))) return;
+    el.classList.remove("wide");
     const st = old ? old.scrollTop : 0, now = Date.now();
     const age = liveAge(), stale = age == null || age >= STALE_MIN, pk = (live && live.pickers) || {};
     // CPT の選択ボタン（Pick状況の盤面と同じ選択。複数選べる・もう一度押すと外す）
@@ -6862,7 +6868,8 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   function drill0(f, key, area, label, v){
     drillCss(); rebuild(); loadRadio();
     let el = document.getElementById("pklDrill");
-    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); unHide = false; }
+    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) dkClose(el); }); document.body.appendChild(el); unHide = false; }
+    el.classList.remove("wide");   // Pack待ち（広い表示）から開いても、Pick状況から開いたときと同じ大きさ
     const a = String(area || "").trim().toLowerCase(), now = Date.now();
     const age = liveAge(), stale = age == null || age >= STALE_MIN;
     const title = `${f || "全フロア"}${a ? "・" + area : ""}　${label || ""}　残り ${nf(v)}`;
@@ -7120,7 +7127,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   function pickPeople(f){
     liveOn(); drillCss(); rebuild(); loadRadio();
     let el = document.getElementById("pklDrill");
-    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) dkClose(el); }); document.body.appendChild(el); }
     const now = Date.now(), age = liveAge(), stale = age == null || age >= STALE_MIN;
     let h = `<div class="dk"><div class="dh"><h3>${esc(f || "全フロア")}　今ピックが付与されている人</h3>${srcLine()}<span class="sub${stale ? " ng" : ""}">Picking Console ${live && live.at ? hm(live.at) + " 取得" + (stale ? `（${age}分前）` : "") : "未受信"}</span><button data-x title="閉じる">×</button></div>`;
     if (!live){ el.innerHTML = h + `<div class="msg">Picking Console からのデータがまだありません。</div></div>`; return; }
@@ -7176,7 +7183,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   function popup(title){
     drillCss();
     let el = document.getElementById("pklDrill");
-    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) el.remove(); }); document.body.appendChild(el); }
+    if (!el){ el = document.createElement("div"); el.id = "pklDrill"; el.addEventListener("click", e => { if (e.target === el || e.target.closest("[data-x]")) dkClose(el); }); document.body.appendChild(el); }
     el.classList.remove("wide");
     return h => { el.innerHTML = `<div class="dk"><div class="dh"><h3>${esc(title)}</h3>${srcLine().replace("　／", "")}<button data-x title="閉じる">×</button></div>${h}</div>`; };
   }
