@@ -5721,7 +5721,7 @@ window.ODR = (function(){
   const asRows = v => Array.isArray(v) ? v.map(r => Array.isArray(r) ? r : Object.values(r || {})) : Object.values(v || {}).map(r => Array.isArray(r) ? r : Object.values(r || {}));
   function normalize(v){
     if (!v || !v.floors) return null;
-    const o = {ok: true, at: v.at || null, header: Array.isArray(v.header) ? v.header : Object.values(v.header || {}), floors: {}, sender: v.sender || null,
+    const o = {ok: true, at: v.at || null, rt: v.rt || null, header: Array.isArray(v.header) ? v.header : Object.values(v.header || {}), floors: {}, sender: v.sender || null,
       flow: v.flow ? (Array.isArray(v.flow) ? v.flow : Object.values(v.flow)) : null, totes: v.totes ? (Array.isArray(v.totes) ? v.totes : Object.values(v.totes)) : null,
       others: v.others ? (Array.isArray(v.others) ? v.others : Object.values(v.others)).map(x => Array.isArray(x) ? x : Object.values(x)) : null};
     FLOORS.forEach(f => { const x = v.floors[f] || {}; o.floors[f] = {at: x.at || v.at || null, rows: asRows(x.rows)}; });
@@ -6103,7 +6103,7 @@ window.ODR = (function(){
 
   return {open, close, refresh, editCfg, setCol, decorate, goFloor, _tog, _stats: stats, _set: d => { data = d; paintAll(); },
     // 直近CPTのピック状況（PKL）から C4 のオーダーを読むため（2026-11-30）
-    _pick: () => ({data, cols, cpts, zoneOf, rowsOf, num, src, curFlow})};
+    _pick: () => ({data, cols, cpts, zoneOf, rowsOf, num, src, curFlow, flowAny: () => (rflow && rflow.flow) || (data && data.flow) || null})};
 })();
 </script>
 
@@ -6230,10 +6230,12 @@ window.PKL = (function(){
   const pastBtn = (cls, attr) => `<span class="${cls} pst${showPast ? " on" : ""}" ${attr} title="${showPast ? "過ぎた CPT を隠す" : "過ぎた CPT（直近5つ）も出す"}">${showPast ? "−" : "＋"}</span>`;
   // 過ぎた CPT（Earlier を除く直近5つ）：Rodeo の CPT ごとの流れ（flow）とトートから。Rodeo の表（rodeoOrder）では Passed にまとまっているので別に数える
   function pastCpts(){
-    const now = Date.now(), P = c4(), CF = P && P.curFlow ? P.curFlow() : null, T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [];
+    // データ元が C4 のとき（Rodeo の表が少し古いとき）も、Rodeo の CPT ごとの流れ（rodeoFlow）を使う
+    const now = Date.now(), P = c4(), FL = P && P.flowAny ? P.flowAny() : (P && P.curFlow && P.curFlow() || {}).flow, T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [];
     const ts = new Set();
-    ((CF && CF.flow) || []).forEach(x => { const t = Number(x.t) || 0; if (t && t < now) ts.add(t); });
+    (FL || []).forEach(x => { const t = Number(x.t) || 0; if (t && t < now) ts.add(t); });
     (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const t = Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0; if (t && t < now) ts.add(t); });
+    if (rbins && rbins.items) (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).forEach(x0 => { const t = Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0; if (t && t < now) ts.add(t); });
     return [...ts].sort((a, b) => b - a).slice(0, 5).sort((a, b) => a - b);
   }
   function cptList(){
@@ -6315,11 +6317,20 @@ window.PKL = (function(){
       return {u, name: jpName(u, p), a: !!p.a, f: p.f, z: p.z, c: p.c, l: p.l, t: p.t, per, pf, pl, mis,
         autoDone: done[u] === `${p.since}|${p.f}|${p.z}`, mins: p.since ? Math.floor((now - p.since) / 60000) : 0};
     };
+    // Rodeo を読んだ時刻（rodeoOrder.rt）より後に Picking Console で取れた分（フロア → ゾーン → 個数）。Rodeo を読み直すと0に戻る
+    const DN = {};
+    { const P1 = c4(), O = P1 && P1.src === "rodeo" && P1.data, base = O ? (Number(O.rt) || (Number(O.at) || 0) + 90000) : 0;
+      if (base && pdone && now - base < 20 * 60000) Object.values(pdone).forEach(v0 => { const v = Array.isArray(v0) ? v0 : Object.values(v0 || {});
+        if (!(Number(v[0]) > base) || !inCpt({t: Number(v[3]) || 0}, cpt)) return;
+        const f = String(v[1] || ""), z = String(v[2] || "").toUpperCase(); (DN[f] = DN[f] || {})[z] = (DN[f][z] || 0) + (Number(v[4]) || 0); }); }
     const F = {};
     FLOORS.forEach(f => {
       const cells = {};
       cols.forEach(z => {
-        const od = orders(f, z, cpt), as = sc.filter(r => r.f === f && r.z === z).reduce((s, r) => s + (r.q || 0), 0);
+        const as = sc.filter(r => r.f === f && r.z === z).reduce((s, r) => s + (r.q || 0), 0);
+        let od = orders(f, z, cpt);
+        // 取れた分を先に引く（付与されている分よりは減らさない）
+        const dn = (DN[f] || {})[z] || 0; if (dn && od > as) od -= Math.min(dn, od - as);
         // 名前：このロケで付与されている人（スキャナー内）＋今このロケにいる人
         const q = {}; sc.filter(r => r.f === f && r.z === z).forEach(r => { q[r.u] = (q[r.u] || 0) + (r.q || 0); });
         pickers.filter(p => p.f === f && p.z === z).forEach(p => { if (!(p.u in q)) q[p.u] = 0; });
@@ -6483,10 +6494,11 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
   // ---- pickLive（約20KB・毎分まるごと書き直される）は、いつもは受け取らない（Firebase の通信量を減らす） ----
   //   受け取るのは：Pick状況・詳細・Pack待ち・一覧を開いているとき、自動修正の担当PCのときだけ
   //   ヘッダーの「Pick人数」は Picking Console Sync v1.5 が送る小さい pickLiveN（人数だけ）を使う
-  let liveOff = null, liveN = null;
+  let liveOff = null, liveN = null, doneOff = null, pdone = null;   // pdone：Picking Console で取れた分（Picking Console Sync v1.7）
   const amLease = () => auto.on && lease && lease.pc === X_PC && Date.now() - lease.at < LEASE_MS + 60000;
   const needLive = () => ((isOpen() || !!document.getElementById("pklDrill")) && !document.hidden) || amLease();   // 画面が裏のときは受け取らない（担当PCは別）
-  function liveOn(){ if (liveOff) return; const r = R(); if (!r) return; liveOff = r.onValue(r.rRef("pickLive"), s => { live = normLive(s.val()); paint(); }) || (() => {}); }
+  function liveOn(){ if (liveOff) return; const r = R(); if (!r) return; liveOff = r.onValue(r.rRef("pickLive"), s => { live = normLive(s.val()); paint(); }) || (() => {});
+    if (!doneOff) doneOff = r.onValue(r.rRef("pickDone"), s => { pdone = s.val(); paint(); }) || (() => {}); }
   function normLive(v){
     // Picking Console Sync v1.6 からは sc（スキャナー内）が人ごと {u:[行…]} になり、scb（ビンごと）は送らない → 前の形（配列）に直す
     if (!v || typeof v !== "object") return v;
@@ -6495,7 +6507,7 @@ header.hc4 .btn.pkbtn .ol{font-size:11px}
     if (!o.scb && o.pl) { const m = {}; Object.values(o.pl).forEach(L => arr(L).forEach(x0 => { const x = arr(x0), k = x[0] + "|" + x[1]; (m[k] = m[k] || {b: x[0], t: Number(x[1]) || 0, q: 0}).q += Number(x[2]) || 0; })); o.scb = Object.values(m); }
     return o;
   }
-  function liveCheck(){ if (needLive()) liveOn(); else if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; } }
+  function liveCheck(){ if (needLive()) liveOn(); else if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; if (doneOff){ try { doneOff(); } catch (e) {} doneOff = null; } } }
   // 名前ごとの色（同じ人はどのロケでも同じ色）
   const PAL = ["#2563eb","#db2777","#059669","#7c3aed","#ea580c","#0891b2","#b91c1c","#4d7c0f","#9333ea","#0f766e","#c2410c","#1d4ed8","#be123c","#15803d","#a16207","#6d28d9"];
   const pcol = u => { let h = 0; String(u).split("").forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; }); return PAL[h % PAL.length]; };
