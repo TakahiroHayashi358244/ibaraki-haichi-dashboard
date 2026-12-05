@@ -6311,7 +6311,9 @@ window.PKL = (function(){
     return (Array.isArray(A) ? A : Object.values(A)).some(x => aKey(x) && aKey(x) !== cur);
   }
   function npOf(f, z, cpt){
-    const NZ = npzRows(); if (NZ) return NZ.filter(x => x[1] === f && x[2] === z && inCpt({t: Number(x[0]) || 0}, cpt)).reduce((s, x) => s + (Number(x[4]) || 0), 0);
+    // 全CPT（cpt＝null）のときは、オーダー数と同じ範囲（過ぎた分＋Future を除く CPT）だけ数える
+    const NZ = npzRows(); if (NZ){ const now = Date.now(), all = cpt ? null : cptList();
+      return NZ.filter(x => { const t = Number(x[0]) || 0; return x[1] === f && x[2] === z && (cpt ? inCpt({t}, cpt) : (!t || t < now || all.some(c => minKey(c.t) === minKey(t)))); }).reduce((s, x) => s + (Number(x[4]) || 0), 0); }
     if (!rbins || !rbins.items) return 0;
     const fn = f.replace("F", ""), zk = ("p" + fn + "-" + z).toLowerCase();
     return (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).map(x => Array.isArray(x) ? x : Object.values(x))
