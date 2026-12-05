@@ -834,13 +834,13 @@ body.x-next .x-nbar{display:flex}
   function watchMeta(){
     let lastPid;
     raw.onValue(raw.rRef("dayMeta"), s => {
-      X.day = s.val() || null; X.todayDate = X.day && X.day.date || "";
+      X.day = s.val() || null; X.todayDate = X.day && X.day.date || ""; X.daySeen = true;
       const pid = X.day && X.day.promoteId || "";
       // ほかのPCが自動反映した → このPCも読み直す（日付・配置を確実に切り替える）
       if (lastPid !== undefined && pid && pid !== lastPid && X.day.auto && !autoBusy) setTimeout(() => location.reload(), 1500);
       lastPid = pid; paint();
     });
-    raw.onValue(raw.rRef("next/meta"), s => { const v = s.val(); X.date = v && v.date || ""; X.has = !!X.date; X.imp = v && v.imported || null; paint(); });
+    raw.onValue(raw.rRef("next/meta"), s => { const v = s.val(); X.date = v && v.date || ""; X.has = !!X.date; X.imp = v && v.imported || null; X.metaSeen = true; paint(); });
     raw.onValue(raw.rRef("prevDay/meta"), s => { X.prev = s.val() || null; paint(); });
     setTimeout(autoCheck, 3000);
     setInterval(autoCheck, 60 * 1000);
@@ -875,6 +875,8 @@ body.x-next .x-nbar{display:flex}
     const now = new Date();
     if (now.getHours() < AUTO_HOUR) return;
     const today = ymd(now);
+    // 通信量の削減：つなぎっぱなしで受け取っている翌日分・当日分の日付で先に判断し、反映が要りそうなときだけ読みに行く
+    if (X.metaSeen && X.daySeen && (X.date !== today || (X.day && X.day.date && X.day.date >= today))) return;
     autoBusy = true;
     try {
       const nmeta = await g("next/meta"), day = await g("dayMeta");
@@ -4902,7 +4904,8 @@ render();
   const raw = () => window.X_NEXT && X_NEXT.raw;
   const g = async k => (await raw().get(raw().rRef(k))).val();
   let CFG = null;
-  const cfg = async () => { if (!raw()) return {}; CFG = await g("sheetFeed") || {}; return CFG; };
+  let CFG_AT = 0;
+  const cfg = async (fresh) => { if (!raw()) return {}; if (!fresh && CFG && Date.now() - CFG_AT < 30 * 60000) return CFG; CFG = await g("sheetFeed") || {}; CFG_AT = Date.now(); return CFG; };   // 読み込み先は30分ごとに読み直す（毎分は読まない）
   async function fetchFeed(date){
     const c = await cfg();
     if (!c.url || !c.key) throw new Error("シフト表の読み込み先が設定されていません（「設定」から入れてください）");
@@ -5038,6 +5041,8 @@ render();
       if (!c.url || !c.key || c.hour == null || now.getHours() < c.hour) return;
       const tmr = new Date(now); tmr.setDate(tmr.getDate() + 1);
       const D = ymd(tmr);
+      const XN = window.X_NEXT;   // つなぎっぱなしで受け取っている翌日分の情報で先に判断（毎分の読み込みをしない）
+      if (XN && XN.metaSeen && ((XN.date && XN.date !== D) || XN.imp)) return;
       const nm = await g("next/meta");
       if (nm && nm.date && nm.date !== D) return;              // 別の日付の翌日分を作業中 → 触らない
       if (nm && nm.imported) return;                           // 明日の分は取込済み（手動・自動とも）
@@ -5125,6 +5130,7 @@ function X_histKey(p){ return String((p.shift || "") + "|" + String(p.name || ""
     return out;
   }
   let busy = false;
+  const snapDone = {};   // このPCで記録済みを確認した分（毎分読み直さない）
   async function snapCheck(){
     if (busy || !raw()) return;
     const now = new Date(), today = ymd(now);
@@ -5134,7 +5140,8 @@ function X_histKey(p){ return String((p.shift || "") + "|" + String(p.name || ""
       for (const shift of ["day", "night"]){
         if (now.getHours() < SNAP[shift]) continue;
         const path = `history/${today}/${shift}`;
-        if (await g(path + "/at")) continue;                                  // 記録済み
+        if (snapDone[path]) continue;                                         // このPCで記録済みを確認した
+        if (await g(path + "/at")) { snapDone[path] = true; continue; }       // 記録済み
         const lk = await g(`histLock/${today}_${shift}`);
         if (lk && Date.now() - (lk.at || 0) < 2 * 60 * 1000) continue;
         const me = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -5146,7 +5153,9 @@ function X_histKey(p){ return String((p.shift || "") + "|" + String(p.name || ""
         await raw().set(raw().rRef(path), {at:Date.now(), n:Object.keys(places).length, p:places});
         await raw().remove(raw().rRef(`histLock/${today}_${shift}`));
       }
-      // 古い記録を消す
+      // 古い記録を消す（1日1回だけ）
+      if (snapDone["idx_" + today]) return;
+      snapDone["idx_" + today] = true;
       const old = addDay(today, -KEEP_DAYS);
       const idx = await g("histIndex") || {};
       idx[today] = true;
@@ -5835,12 +5844,24 @@ window.ODR = (function(){
       rflow = {at: v.at || 0, flow: Array.isArray(v.flow) ? v.flow : Object.values(v.flow)};
       if (src === "rodeo") paintAll();
     });
-    raw().onValue(raw().rRef("rodeoOrder"), snap => {
-      const d = normalize(snap.val()); if (!d) return;
+    // 通信量の削減：rodeoOrder の flow（CPTごとの数）は rodeoFlow と同じ中身なので受け取らない。flow 以外の項目だけを別々に受け取る
+    //   rodeoFlow が止まっているときだけ、1分ごとに rodeoOrder/flow を1回読む（予備）
+    const roV = {}; let roT = 0, roFlowFb = null;
+    const roApply = () => { clearTimeout(roT); roT = setTimeout(() => {
+      const d = normalize(Object.assign({}, roV, roFlowFb ? {flow: roFlowFb} : {})); if (!d) return;
       d.src = "rodeo"; rdd = d;
       if (pickSrc()) paintAll();
-    });
-    setInterval(() => { c4Watch(); if (pickSrc()) paintAll(); }, 60000);   // Rodeo が止まったら C4 へ、戻ったら Rodeo へ
+    }, 80); };
+    ["at", "rt", "ok", "src", "sender", "header", "floors", "others"].forEach(k => raw().onValue(raw().rRef("rodeoOrder/" + k), snap => {
+      const v = snap.val(); if (v == null) delete roV[k]; else roV[k] = v; roApply();
+    }));
+    const roFlowCheck = async () => {
+      const fresh = rflow && rflow.at && (Date.now() - rflow.at) / 60000 <= RFLOW_OK_MIN;
+      if (fresh){ if (roFlowFb){ roFlowFb = null; roApply(); } return; }
+      try { roFlowFb = (await raw().get(raw().rRef("rodeoOrder/flow"))).val() || null; roApply(); } catch (e) {}
+    };
+    setTimeout(roFlowCheck, 15000);
+    setInterval(() => { c4Watch(); roFlowCheck(); if (pickSrc()) paintAll(); }, 60000);   // Rodeo が止まったら C4 へ、戻ったら Rodeo へ
   }
 
   // 予備：GAS（スプレッドシート）から読む。読み込み先を設定したときだけ
