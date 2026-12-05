@@ -7629,7 +7629,7 @@ html body #pklModal .k.k{padding-bottom:20px}
       return `<span style="${ov ? "color:#dc2626;font-weight:800" : ""}">${d.toDateString() !== new Date().toDateString() ? `${d.getMonth() + 1}/${d.getDate()} ` : ""}${hm(t)}</span><span class="cw"> CPT</span>`; };
     const items = (e, dn) => { const L2 = Object.values(e.it).sort((a, b) => dn ? (a.d < b.d ? 1 : -1) : b.q - a.q);
       if (!dn && L2.every(i => !i.fn)) return `<div class="nd">商品が分かりません（マスタPCの Rodeo を sheetsync-32 にすると出ます）</div>`;
-      return `<table class="tit"><colgroup><col class="c1"><col><col class="c3"><col class="c5"></colgroup><tbody>` + L2.map(i => `<tr class="${dn ? "pk" : ""}"><td>${dn ? `<i class="ck">✓</i>` : ""}</td><td class="bn">${esc(i.fn || "?")}</td><td class="q">${nf(i.q)}</td><td>${dn ? `${esc(hmS(i.d))} ${nm(i.u)}` : ""}</td></tr>`).join("") + `</tbody></table>`; };
+      return `<table class="tit${dn ? "" : " rs"}"><colgroup><col class="c1"><col><col class="c3"><col class="c5"></colgroup><tbody>` + L2.map(i => `<tr class="${dn ? "pk" : ""}"><td>${dn ? `<i class="ck">✓</i>` : ""}</td><td class="bn">${esc(i.fn || "?")}</td><td class="q">${nf(i.q)}</td><td>${dn ? `${esc(hmS(i.d))} ${nm(i.u)}` : ""}</td></tr>`).join("") + `</tbody></table>`; };
     const rowsH = (L2, dn) => L2.map(e => `<div class="tcr${dn ? " dn" : ""}" data-tci="${dn ? "d" : "r"}${e.t}"><span class="lb">${dn ? `<i class="ck">✓</i>完了` : "残り"}</span><span class="cp">${cpt(e.t)}</span><b>${nf(e.q)}</b><span class="ar">▸</span></div><div class="tci" hidden>${items(e, dn)}</div>`).join("");
     let h = `<div class="tb"><div class="ttl">トートの中身　<b>${nf(rest + done)}</b>個${done ? `（残り <b>${nf(rest)}</b>・<span class="g">完了 <b>${nf(done)}</b></span>）` : ""}</div>` +
       (RL.length ? rowsH(RL, false) : `<div class="nd">Rodeo の Pack待ちにこのトートの商品はありません</div>`) + rowsH(DL, true) +
@@ -7825,7 +7825,11 @@ html body #pklModal .k.k{padding-bottom:20px}
   #pklDrill .tg-x .nd{font-size:10.5px;line-height:1.4}
   #pklDrill .tg-x .tl{font-size:11px;line-height:1.5}
   #pklDrill .tg-x .tl .co{display:none}
+  #pklDrill .tg-x .tit td.bn{text-align:left;padding-left:2px}
+  #pklDrill .tg-x .tit col.c3{width:26px}#pklDrill .tg-x .tit td.q{font-size:10px;font-weight:700;color:#475569;padding-right:2px}
 }
+/* 残りの商品の表：空の列（✓・時刻と人）を出さず、ASIN・FN SKU を広く */
+#pklDrill .tg-x .tit.rs col.c1,#pklDrill .tg-x .tit.rs col.c5{width:0}#pklDrill .tg-x .tit.rs td:first-child,#pklDrill .tg-x .tit.rs td:last-child{padding:0;border-bottom-color:#f1f5f9}
 /* Pack待ち（広い表示）：Pick状況の画面と同じ大きさで固定（トートの数で大きさを変えない） */
 #pklDrill.wide{padding:14px;align-items:flex-start}#pklDrill.wide .dk{width:min(1900px,100%);max-width:none;height:calc(100vh - 28px);max-height:calc(100vh - 28px);box-sizing:border-box}
 #pklDrill .tg-sum{display:flex;gap:8px;margin:12px 0 8px}
