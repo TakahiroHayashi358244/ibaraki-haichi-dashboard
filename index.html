@@ -1021,7 +1021,7 @@ body.x-next .x-nbar{display:flex}
   const SLEEP_MS = 2 * 60000;
   let sleepT = 0;
   window.fbSleeping = false;
-  const fbWake = () => { clearTimeout(sleepT); sleepT = 0; if (window.fbSleeping) { window.fbSleeping = false; goOnline(db); console.log("[通信] 画面が表に戻ったのでつなぎ直しました"); } };
+  const fbWake = () => { clearTimeout(sleepT); sleepT = 0; if (window.fbSleeping) { window.fbSleeping = false; window.fbWokeAt = Date.now(); goOnline(db); console.log("[通信] 画面が表に戻ったのでつなぎ直しました"); } };
   const fbSleepCheck = () => {
     if (!document.hidden) return fbWake();
     if (sleepT || window.fbSleeping) return;
@@ -6227,6 +6227,7 @@ window.PKL = (function(){
     if (n) try { localStorage.setItem(FNC_LS, JSON.stringify(fnCpt)); } catch (e) {}
   }
   let elig = null;
+  let leaseSeenAt = 0;
   let live = null, auto = {on:false}, done = {}, lease = null, radio = null, radioAt = 0, sel = [], ready = false;   // sel：選んでいる CPT（t の文字列。複数可）／["all"]＝全CPT
   const R = () => (window.X_NEXT && X_NEXT.raw) || window.fb;
   const pad = n => String(n).padStart(2, "0");
@@ -6402,6 +6403,8 @@ window.PKL = (function(){
       if (base && pdone && now - base < 20 * 60000) Object.values(pdone).forEach(v0 => { const v = Array.isArray(v0) ? v0 : Object.values(v0 || {});
         if (!(Number(v[0]) > base) || !inCpt({t: Number(v[3]) || 0}, cpt)) return;
         const f = String(v[1] || ""), z = String(v[2] || "").toUpperCase(); (DN[f] = DN[f] || {})[z] = (DN[f][z] || 0) + (Number(v[4]) || 0); }); }
+    // CPT まで1時間を切った（過ぎたものも含む）CPT。選んでいる CPT のうちの該当分、全CPTのときは該当する全部
+    const URG = cptList().filter(x => x.t && x.t - now < 3600000), ucs = cpt ? cpt.filter(x => URG.some(u => minKey(u.t) === minKey(x.t))) : URG;
     const F = {};
     FLOORS.forEach(f => {
       const cells = {};
@@ -6421,7 +6424,14 @@ window.PKL = (function(){
         const np = od ? npOf(f, z, cpt) : 0;   // NonPick（Pick できない）の個数
         // 付与はオーダーの残りを超えない（Rodeo の更新待ちで Pick 済みの分が残っても、オーダー＝付与＋未付与＋NonPick が合うように）
         const asC = Math.min(as, od);
-        cells[z] = {z, od, as: asC, un: od - asC, ps, res, np};
+        // 1時間を切った CPT の付与・未付与があるか（あれば点滅）
+        let ua = false, uu = false;
+        if (od && ucs.length){
+          const odU = orders(f, z, ucs), asU = Math.min(odU, sc.filter(r => r.f === f && r.z === z && inCpt(r, ucs)).reduce((s2, r) => s2 + (r.q || 0), 0));
+          const npU = odU ? npOf(f, z, ucs) : 0;
+          ua = asU > 0; uu = odU - asU - npU > 0;
+        }
+        cells[z] = {z, od, as: asC, un: od - asC, ps, res, np, ua, uu};
       });
       const V = Object.values(cells), names = new Set(); V.forEach(C => C.ps.forEach(p => { if (!p.res) names.add(p.u); }));
       F[f] = {cells, od: V.reduce((s, C) => s + C.od, 0), as: V.reduce((s, C) => s + C.as, 0), un: V.reduce((s, C) => s + C.un, 0), n: names.size};
@@ -6535,7 +6545,10 @@ html body #pklModal .k.k{padding-bottom:20px}
 #pklModal .c .gb{flex:none}
 #pklModal .c .gb i{display:block;height:100%;background:#93c5fd}
 #pklModal .c .gl{display:flex;justify-content:space-between;gap:4px;font-size:10.5px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden}
-#pklModal .c .gl em{font-style:normal;color:#dc2626}
+#pklModal .c .gl em{font-style:normal;color:#dc2626}#pklModal .c .gl em b{font-weight:inherit}
+/* CPT まで1時間を切った分の付与・未付与：赤地に白字で点滅（1秒ずつ） */
+#pklModal .c .gl .ub{border-radius:4px;padding:0 3px;animation:glUrg 2s steps(1) infinite}
+@keyframes glUrg{0%{background:#dc2626;color:#fff}50%{background:transparent;color:#dc2626}}
 #pklModal .c .no{font-size:11.5px;font-weight:800;color:#dc2626}
 #pklModal .pp{display:flex;flex-direction:column;gap:3px}
 #pklModal .p{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:4px;border-radius:6px;padding:2px 6px;font-size:12px;font-weight:800;background:var(--pc);color:#fff;white-space:nowrap}
@@ -6667,7 +6680,7 @@ html body #pklModal .k.k{padding-bottom:20px}
           `<div class="t"><span class="zn">${esc(z)}</span><span class="v${npOnly ? " np" : ""}"${C.np ? ` title="Pick できる ${pk}・NonPick ${C.np}（Pick できない）・合計 ${C.od}"` : ""}>${nf(npOnly ? C.od : pk)}</span></div>` +
           // バーは全部のマスに出す：薄い赤＝未付与、薄い青＝付与済み（残りが0のマスは灰色の空のバー）
           `<div class="gb${C.od ? (npOnly ? " npb" : "") : " z"}">${C.od && !npOnly ? `<i style="width:${Math.min(100, C.as / pk * 100).toFixed(1)}%"></i>` : ""}</div>` +
-          (C.od ? `<div class="gl"><span>付与 ${nf(C.as)}</span><em>${npOnly ? `<i class="npt">NonPick ${nf(C.np)}</i>` : unOk ? "未付与 " + nf(unOk) + (npC ? `<i class="npt">（NP ${nf(npC)}）</i>` : "") : npC ? `<i class="npt">NP ${nf(npC)}</i>` : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
+          (C.od ? `<div class="gl"><span${C.ua && C.as ? ` class="ub" title="CPT まで1時間を切った分の付与があります"` : ""}>付与 ${nf(C.as)}</span><em>${npOnly ? `<i class="npt">NonPick ${nf(C.np)}</i>` : unOk ? `<b class="${C.uu ? "ub" : ""}"${C.uu ? ` title="CPT まで1時間を切った分の未付与があります"` : ""}>未付与 ${nf(unOk)}</b>` + (npC ? `<i class="npt">（NP ${nf(npC)}）</i>` : "") : npC ? `<i class="npt">NP ${nf(npC)}</i>` : ""}</em></div>` : `<div class="gl sp">&nbsp;</div>`) +
           `<div class="pp">${has ? C.ps.map(p => {
               const tg = "";
               const cls = !p.a ? "stop" : p.here ? "" : "away";
@@ -7945,9 +7958,13 @@ html body #pklModal .k.k{padding-bottom:20px}
     const r = R(); if (!ready || !r || !auto.on || isNext()) return;
     if (quietNow()) return;
     const now = Date.now();
+    // つなぎ直した直後・まだ担当の情報を受け取っていないときは名乗らない（古い情報のまま担当を奪い合わないように）
+    if (!leaseSeenAt || window.fbSleeping || now - (window.fbWokeAt || 0) < 20000) return;
     if (lease && lease.pc !== X_PC && now - lease.at < LEASE_MS) return;   // 別のPCが担当
-    lease = {pc:X_PC, at:now};
-    try { await r.set(r.rRef("pickAuto/lease"), lease); } catch (e) { return; }
+    if (!(lease && lease.pc === X_PC && now - lease.at < 100000)){   // 担当の更新は2分ごと（全画面に届くので毎分は書かない）
+      lease = {pc:X_PC, at:now};
+      try { await r.set(r.rRef("pickAuto/lease"), lease); } catch (e) { return; }
+    }
     liveOn();
     if (!live || !live.at || now - live.at > STALE_MIN * 60000) return;
     rebuild();
@@ -8022,7 +8039,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     liveCheck(); setInterval(liveCheck, 3000); document.addEventListener("visibilitychange", liveCheck);
     // FC Eligibility で付与されている Pick Area（予約。今のゾーンが終わると切り替わる）。FC Eligibility 氏名表示 v1.1 が送る
     r.onValue(r.rRef("pickElig"), s => { elig = s.val(); paint(); });
-    r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; paint(); });
+    r.onValue(r.rRef("pickAuto"), s => { const v = s.val() || {}; auto = {on:!!v.on}; done = v.done || {}; lease = v.lease || null; leaseSeenAt = Date.now(); paint(); });
     loadRadio(); paint();
     setInterval(() => { loadRadio(); paint(); }, 60000);
     setInterval(tick, 60000);
