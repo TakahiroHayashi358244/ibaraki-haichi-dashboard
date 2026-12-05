@@ -6404,9 +6404,9 @@ window.PKL = (function(){
         if (!(Number(v[0]) > base) || !inCpt({t: Number(v[3]) || 0}, cpt)) return;
         const f = String(v[1] || ""), z = String(v[2] || "").toUpperCase(); (DN[f] = DN[f] || {})[z] = (DN[f][z] || 0) + (Number(v[4]) || 0); }); }
     // CPT まで1時間を切った（過ぎたものも含む）CPT。選んでいる CPT のうちの該当分、全CPTのときは該当する全部
-    const URG = cptList().filter(x => x.t && x.t - now < 3600000);
-    // 全CPT のときは、Rodeo の「Passed」の列（CPT を過ぎて残っている分）も含める
-    const PA = !cpt && P0 && P0.data ? P0.cpts().find(x => !x.t && !x.future) : null;
+    // CPT まで1時間を切った、まだ過ぎていない CPT だけ（CPT を過ぎて残っている分＝Passed は点滅させない）
+    const URG = cptList().filter(x => x.t && x.t > now && x.t - now < 3600000);
+    const PA = null;
     const ucs = cpt ? cpt.filter(x => URG.some(u => minKey(u.t) === minKey(x.t))) : (PA ? URG.filter(x => x.i != null) : URG);
     const inU = t => (ucs.length && ucs.some(c => minKey(t) === minKey(c.t))) || (!!PA && (!t || t < now));
     const odCols = PA ? ucs.concat([PA]) : ucs;
