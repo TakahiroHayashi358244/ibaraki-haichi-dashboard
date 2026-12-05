@@ -6135,8 +6135,22 @@ window.PKL = (function(){
   const fetched = {};
   const once = async p => { const r = R(); if (!r) return null; try { if (r.get) return (await r.get(r.rRef(p))).val(); } catch (e) {}
     return new Promise(res => { let off = null, done = false; try { off = r.onValue(r.rRef(p), s => { if (done) return; done = true; res(s.val()); setTimeout(() => { try { off && off(); } catch (e) {} }, 0); }); } catch (e) { res(null); } }); };
+  // rodeoBins（Rodeo の残りのビン）は sheetsync-33 から差分で送られるので、開いている間はつなぎっぱなしにする
+  //   （つないだときに1回だけ全部、その後は変わった行だけが届く。Pick状況・詳細・Pack待ちを閉じたら切る＝liveCheck）
+  //   sheetsync-34 からは rodeoTotes・rodeoIssues も差分で届くので同じようにする
+  const lnOff = {}, lnWait = {};
+  const lnSet = (k, v) => { if (k === "rodeoBins") rbins = v; else if (k === "rodeoIssues") rissues = v; else if (k === "rodeoTotes") { rtotes = v; fnCptLearn(v); } };
+  function lnOn(k){
+    if (lnOff[k]) return lnWait[k];
+    const r = R(); if (!r) return Promise.resolve();
+    lnWait[k] = new Promise(res => { let first = true;
+      lnOff[k] = r.onValue(r.rRef(k), s => { lnSet(k, s.val()); fetched[k] = Date.now(); if (first){ first = false; res(); } else { try { paint(); } catch (e) {} } }) || (() => {}); });
+    return lnWait[k];
+  }
+  function binsStop(){ Object.keys(lnOff).forEach(k => { try { lnOff[k](); } catch (e) {} delete lnOff[k]; delete lnWait[k]; delete fetched[k]; }); }
   async function ensure(keys, force){
     await Promise.all(keys.map(async k => {
+      if (k === "rodeoBins" || k === "rodeoTotes" || k === "rodeoIssues") return lnOn(k);
       if (!force && fetched[k] && Date.now() - fetched[k] < 20000) return;
       // 通信量を減らす：前回読んだ分があれば、まず更新時刻（at）だけ読み、変わっていなければ中身は読まない
       const cur = k === "rodeoBins" ? rbins : k === "rodeoIssues" ? rissues : k === "rodeoTotes" ? rtotes : null;
@@ -6524,7 +6538,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     if (!o.scb && o.pl) { const m = {}; Object.values(o.pl).forEach(L => arr(L).forEach(x0 => { const x = arr(x0), k = x[0] + "|" + x[1]; (m[k] = m[k] || {b: x[0], t: Number(x[1]) || 0, q: 0}).q += Number(x[2]) || 0; })); o.scb = Object.values(m); }
     return o;
   }
-  function liveCheck(){ if (needLive()) liveOn(); else if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; if (doneOff){ try { doneOff(); } catch (e) {} doneOff = null; } } }
+  function liveCheck(){ if (needLive()) liveOn(); else { if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; if (doneOff){ try { doneOff(); } catch (e) {} doneOff = null; } } binsStop(); } }
   // 名前ごとの色（同じ人はどのロケでも同じ色）
   const PAL = ["#2563eb","#db2777","#059669","#7c3aed","#ea580c","#0891b2","#b91c1c","#4d7c0f","#9333ea","#0f766e","#c2410c","#1d4ed8","#be123c","#15803d","#a16207","#6d28d9"];
   const pcol = u => { let h = 0; String(u).split("").forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; }); return PAL[h % PAL.length]; };
