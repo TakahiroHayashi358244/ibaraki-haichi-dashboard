@@ -6130,7 +6130,10 @@ window.PKL = (function(){
   const AUTO_TAG = "自動(ピック)";
   const PROMOTE_H = 5, QUIET_MIN = 20;   // 翌日分の自動反映（朝5:00）の前後20分は自動修正を止める
 
-  let rbins = null, rissues = null, rtotes = null;
+  let rbins = null, rissues = null, rtotes = null, rnpz = null;
+  // rodeoNpz（sheetsync-35）：フロア×ゾーン×CPT の [t, フロア, ゾーン, 残り, NonPick]。Pick状況・Pack待ちはこれだけ読む（ビンの一覧 rodeoBins は詳細を開いたときだけ）
+  const npzRows = () => rnpz && rnpz.items ? Object.values(rnpz.items).map(x => Array.isArray(x) ? x : Object.values(x)) : null;
+  let binsWant = false;   // 詳細・一覧・NonPick の一覧を開いている間だけ rodeoBins を受け取る
   // 大きいデータ（ビン・トート・Scan不可の商品）は常に受け取らず、画面を開いたときだけ読む（Firebase の読み込み量を減らす）
   const fetched = {};
   const once = async p => { const r = R(); if (!r) return null; try { if (r.get) return (await r.get(r.rRef(p))).val(); } catch (e) {}
@@ -6139,7 +6142,7 @@ window.PKL = (function(){
   //   （つないだときに1回だけ全部、その後は変わった行だけが届く。Pick状況・詳細・Pack待ちを閉じたら切る＝liveCheck）
   //   sheetsync-34 からは rodeoTotes・rodeoIssues も差分で届くので同じようにする
   const lnOff = {}, lnWait = {};
-  const lnSet = (k, v) => { if (k === "rodeoBins") rbins = v; else if (k === "rodeoIssues") rissues = v; else if (k === "rodeoTotes") { rtotes = v; fnCptLearn(v); } };
+  const lnSet = (k, v) => { if (k === "rodeoNpz") rnpz = v; else if (k === "rodeoBins") rbins = v; else if (k === "rodeoIssues") rissues = v; else if (k === "rodeoTotes") { rtotes = v; fnCptLearn(v); } };
   function lnOn(k){
     if (lnOff[k]) return lnWait[k];
     const r = R(); if (!r) return Promise.resolve();
@@ -6147,10 +6150,11 @@ window.PKL = (function(){
       lnOff[k] = r.onValue(r.rRef(k), s => { lnSet(k, s.val()); fetched[k] = Date.now(); if (first){ first = false; res(); } else { try { paint(); } catch (e) {} } }) || (() => {}); });
     return lnWait[k];
   }
+  function lnStop(k){ if (!lnOff[k]) return; try { lnOff[k](); } catch (e) {} delete lnOff[k]; delete lnWait[k]; delete fetched[k]; }
   function binsStop(){ Object.keys(lnOff).forEach(k => { try { lnOff[k](); } catch (e) {} delete lnOff[k]; delete lnWait[k]; delete fetched[k]; }); }
   async function ensure(keys, force){
     await Promise.all(keys.map(async k => {
-      if (k === "rodeoBins" || k === "rodeoTotes" || k === "rodeoIssues") return lnOn(k);
+      if (k === "rodeoBins" || k === "rodeoTotes" || k === "rodeoIssues" || k === "rodeoNpz") return lnOn(k);
       if (!force && fetched[k] && Date.now() - fetched[k] < 20000) return;
       // 通信量を減らす：前回読んだ分があれば、まず更新時刻（at）だけ読み、変わっていなければ中身は読まない
       const cur = k === "rodeoBins" ? rbins : k === "rodeoIssues" ? rissues : k === "rodeoTotes" ? rtotes : null;
@@ -6249,6 +6253,7 @@ window.PKL = (function(){
     const ts = new Set();
     (FL || []).forEach(x => { const t = Number(x.t) || 0; if (t && t < now) ts.add(t); });
     (Array.isArray(T0) ? T0 : Object.values(T0)).forEach(x0 => { const t = Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0; if (t && t < now) ts.add(t); });
+    (npzRows() || []).forEach(x => { const t = Number(x[0]) || 0; if (t && t < now) ts.add(t); });
     if (rbins && rbins.items) (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).forEach(x0 => { const t = Number((Array.isArray(x0) ? x0 : Object.values(x0))[0]) || 0; if (t && t < now) ts.add(t); });
     return [...ts].sort((a, b) => b - a).slice(0, 5).sort((a, b) => a - b);
   }
@@ -6275,7 +6280,9 @@ window.PKL = (function(){
     let n = idx.length ? P.rowsOf(f).filter(r => P.zoneOf(r, c) === z).reduce((s, r) => s + idx.reduce((a, i) => a + P.num(r[i]), 0), 0) : 0;
     // 過ぎた CPT（Rodeo の表では Passed にまとまっている）：残りのビン（rodeoBins）から数える
     const ext = cpts ? cpts.filter(x => x.i == null) : [];
-    if (ext.length && rbins && rbins.items){ const fn = f.replace("F", ""), zk = ("p" + fn + "-" + z).toLowerCase();
+    const NZ = ext.length ? npzRows() : null;
+    if (NZ) n += NZ.filter(x => x[1] === f && x[2] === z && inCpt({t: Number(x[0]) || 0}, ext)).reduce((s, x) => s + (Number(x[3]) || 0), 0);
+    else if (ext.length && rbins && rbins.items){ const fn = f.replace("F", ""), zk = ("p" + fn + "-" + z).toLowerCase();
       n += (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).map(x => Array.isArray(x) ? x : Object.values(x))
         .filter(x => (String(x[1]).match(/^P-(\d+)-/i) || [])[1] === fn && aKey(x[2]) === zk && inCpt({t: Number(x[0]) || 0}, ext)).reduce((s, x) => s + (Number(x[3]) || 1), 0); }
     return n;
@@ -6304,6 +6311,7 @@ window.PKL = (function(){
     return (Array.isArray(A) ? A : Object.values(A)).some(x => aKey(x) && aKey(x) !== cur);
   }
   function npOf(f, z, cpt){
+    const NZ = npzRows(); if (NZ) return NZ.filter(x => x[1] === f && x[2] === z && inCpt({t: Number(x[0]) || 0}, cpt)).reduce((s, x) => s + (Number(x[4]) || 0), 0);
     if (!rbins || !rbins.items) return 0;
     const fn = f.replace("F", ""), zk = ("p" + fn + "-" + z).toLowerCase();
     return (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)).map(x => Array.isArray(x) ? x : Object.values(x))
@@ -6515,7 +6523,7 @@ html body #pklModal .k.k{padding-bottom:20px}
   let binT = 0;
   function open(){ css(); modal().classList.add("open"); liveCheck(); loadRadio(); paint();
     // NonPick を出すため、開いている間は Rodeo の残りのビンも1分ごとに読む
-    const lb = () => { const m = document.getElementById("pklModal"); if (!m || !m.classList.contains("open")) { clearInterval(binT); binT = 0; return; } if (document.hidden) return; ensure(["rodeoBins"]).then(paint, () => {}); };
+    const lb = () => { const m = document.getElementById("pklModal"); if (!m || !m.classList.contains("open")) { clearInterval(binT); binT = 0; return; } if (document.hidden) return; ensure(["rodeoNpz"]).then(() => { if (!npzRows()) { binsWant = true; return ensure(["rodeoBins"]); } }).then(paint, () => {}); };   // マスタPCが34以前ならビンの一覧で数える
     lb(); clearInterval(binT); binT = setInterval(lb, 60000); binLb = lb; }
   let binLb = null;
   document.addEventListener("visibilitychange", () => { if (!document.hidden && binT && binLb) binLb(); });
@@ -6538,7 +6546,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     if (!o.scb && o.pl) { const m = {}; Object.values(o.pl).forEach(L => arr(L).forEach(x0 => { const x = arr(x0), k = x[0] + "|" + x[1]; (m[k] = m[k] || {b: x[0], t: Number(x[1]) || 0, q: 0}).q += Number(x[2]) || 0; })); o.scb = Object.values(m); }
     return o;
   }
-  function liveCheck(){ if (needLive()) liveOn(); else { if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; if (doneOff){ try { doneOff(); } catch (e) {} doneOff = null; } } binsStop(); } }
+  function liveCheck(){ if ((!binsWant || !document.getElementById("pklDrill")) && npzRows()) { binsWant = false; lnStop("rodeoBins"); } if (needLive()) liveOn(); else { if (liveOff){ try { liveOff(); } catch (e) {} liveOff = null; if (doneOff){ try { doneOff(); } catch (e) {} doneOff = null; } } binsStop(); } }
   // 名前ごとの色（同じ人はどのロケでも同じ色）
   const PAL = ["#2563eb","#db2777","#059669","#7c3aed","#ea580c","#0891b2","#b91c1c","#4d7c0f","#9333ea","#0f766e","#c2410c","#1d4ed8","#be123c","#15803d","#a16207","#6d28d9"];
   const pcol = u => { let h = 0; String(u).split("").forEach(ch => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; }); return PAL[h % PAL.length]; };
@@ -6754,7 +6762,7 @@ html body #pklModal .k.k{padding-bottom:20px}
   // 画面を閉じる（× や外側）：Pack待ちから開いた一覧・フロアの詳細は、Pick状況と同じように元の Pack待ちに戻る
   function dkClose(el){
     if (ovFrom === "pack" && !el.querySelector(".tg-grid")){ ovFrom = ""; tsel = sel.includes("all") ? ["all"] : sel.slice(); rfTotes(null, "", 0); return; }
-    ovFrom = ""; el.remove();
+    ovFrom = ""; binsWant = false; el.remove();
   }
   let ovFrom = "";   // "pack"＝Pack待ちから開いた（戻るボタンを出す）
   function ovCss(){
@@ -6830,7 +6838,7 @@ html body #pklModal .k.k{padding-bottom:20px}
 #pklModal .kpis .k.ovk{cursor:pointer}#pklModal .kpis .k.ovk:hover{filter:brightness(.96)}`;
     document.head.appendChild(s);
   }
-  function overview(B, key, klabel){ const go = () => overview0(B, key, klabel, true); ensure(["rodeoBins"]).then(go, go); }
+  function overview(B, key, klabel){ const go = () => overview0(B, key, klabel, true); binsWant = true; ensure(["rodeoBins"]).then(go, go); }
   function overview0(B, key, klabel, first){
     drillCss(); ovCss(); if (first) { rebuild(); loadRadio(); }
     let el = document.getElementById("pklDrill");
@@ -6902,7 +6910,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     });
     el.querySelectorAll("[data-ovf]").forEach(c => c.onclick = () => { const f = c.dataset.ovf, X = B.F[f] || {}; drill(f, key, "", klabel, X.od || 0); });
   }
-  function drill(f, key, area, label, v){ liveOn(); ensure(["rodeoBins"]).then(() => drill0(f, key, area, label, v)); }
+  function drill(f, key, area, label, v){ liveOn(); binsWant = true; ensure(["rodeoBins"]).then(() => drill0(f, key, area, label, v)); }
   function drill0(f, key, area, label, v){
     drillCss(); rebuild(); loadRadio();
     let el = document.getElementById("pklDrill");
@@ -7285,7 +7293,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     if (up.length > 7) G.push({key: "future", label: "Future", ts: up.slice(7)});
     return G;
   }
-  function rfTotes(ts, label, v, force){ liveOn(); ensure(["rodeoTotes", "rodeoBins"], force).then(() => {
+  function rfTotes(ts, label, v, force){ liveOn(); binsWant = false; ensure(["rodeoTotes", "rodeoNpz"], force).then(() => {
     // 表の数字から開いたとき：その CPT を選んだ状態にする
     if (ts){ const P = c4(), T0 = (rtotes && rtotes.items) || (P && P.data && P.data.totes) || [], G = toteGroups(T0);
       const k = G.filter(g => g.ts.some(t => inTs(t, ts))).map(g => g.key);
@@ -7826,7 +7834,7 @@ html body #pklModal .k.k{padding-bottom:20px}
       L.map(x => `<tr><td class="c">${a(x.sid, x.sidHref)}</td><td class="c">${a(x.fn, x.fnHref)}</td><td class="c">${esc(x.ex)}</td><td class="c" style="font-weight:700">${a(x.id, x.idHref)}</td><td class="c">${esc(x.pp)}</td><td>${esc(x.pri)}</td><td class="q">${nf(x.q)}</td><td style="${dwCls(x.dw)}">${esc(x.dw)}</td></tr>`).join("") +
       `</tbody></table><div class="note">・Rodeo の商品リスト（Work Pool＝${type}）と同じ内容です。リンクは Rodeo と同じ先を開きます。</div>`);
   }
-  function rfNonPick(ts, label, v){ ensure(["rodeoBins"]).then(() => rfNonPick0(ts, label, v)); }
+  function rfNonPick(ts, label, v){ binsWant = true; ensure(["rodeoBins"]).then(() => rfNonPick0(ts, label, v)); }
   function rfNonPick0(ts, label, v){
     const L = (rbins && rbins.items ? (Array.isArray(rbins.items) ? rbins.items : Object.values(rbins.items)) : []).map(x => Array.isArray(x) ? x : Object.values(x)).filter(x => Number(x[4]) === 2 && inTs(x[0], ts));
     const show = popup(`NonPick　${label}　${nf(v)}個`);
