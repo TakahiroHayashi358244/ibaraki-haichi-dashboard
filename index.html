@@ -1258,6 +1258,7 @@ function initFirebase(){
   // 名簿本体(xlsx由来の人員)の同期 ── 他PCでの読込を即時反映
   fb.onValue(fb.rRef("roster"),snap=>{
     const roster=snap.val();
+    rosterBase=Array.isArray(roster)?roster.map(rosterJ):null;   // 差分保存の基準（いま Firebase にある名簿）
     if(Array.isArray(roster)&&roster.length){
       // custom追加メンバーは別パスから入っているので維持
       const customs=DB.people.filter(p=>p.custom);
@@ -1330,13 +1331,26 @@ function saveMaster(){
 function saveDeleted(){
   if(window.fb)fb.set(fb.rRef("deletedSections"),deletedSections).catch(e=>console.error("saveDeleted",e));
 }
+// 名簿の保存は、変わった人だけ（全員を毎回送ると、開いている全部の画面に名簿全体が届くため）。人数が変わったときだけ全体を置き換える
+let rosterBase=null;
+// 比べるための文字列：Firebase が落とす空の値（null・空の配列・空のオブジェクト）を除き、キーの順番をそろえる
+const rosterJ=x=>{ const n=v=>{ if(v===null||v===undefined) return undefined; if(Array.isArray(v)){ const a=v.map(n).filter(y=>y!==undefined); return a.length?a:undefined; }
+  if(typeof v==="object"){ const o={}; Object.keys(v).sort().forEach(k=>{ const y=n(v[k]); if(y!==undefined) o[k]=y; }); return Object.keys(o).length?o:undefined; } return v; };
+  return JSON.stringify(n(x)); };
 function saveRoster(){
   if(!window.fb)return;
   // custom追加メンバー・管理者(admin)は別パスで管理しているので除外
-  const roster=DB.people.filter(p=>!p.custom&&!p.admin);
-  fb.set(fb.rRef("roster"),roster).catch(e=>console.error("saveRoster",e));
-  fb.set(fb.rRef("floors"),DB.floors).catch(e=>console.error("saveFloors",e));
+  const roster=DB.people.filter(p=>!p.custom&&!p.admin), js=roster.map(rosterJ);
+  if(!rosterBase||rosterBase.length!==roster.length){
+    fb.set(fb.rRef("roster"),roster).catch(e=>console.error("saveRoster",e));
+  }else{
+    const up={}; js.forEach((j,i)=>{ if(j!==rosterBase[i]) up[i]=roster[i]; });
+    if(Object.keys(up).length) fb.update(fb.rRef("roster"),up).catch(e=>console.error("saveRoster",e));
+  }
+  rosterBase=js;
+  if(JSON.stringify(DB.floors)!==lastFloorsJ){ lastFloorsJ=JSON.stringify(DB.floors); fb.set(fb.rRef("floors"),DB.floors).catch(e=>console.error("saveFloors",e)); }
 }
+let lastFloorsJ="";
 function saveAdmins(){
   if(!window.fb)return;
   // admin プロパティを除いた pure data を保存
