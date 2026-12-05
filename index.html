@@ -6404,7 +6404,12 @@ window.PKL = (function(){
         if (!(Number(v[0]) > base) || !inCpt({t: Number(v[3]) || 0}, cpt)) return;
         const f = String(v[1] || ""), z = String(v[2] || "").toUpperCase(); (DN[f] = DN[f] || {})[z] = (DN[f][z] || 0) + (Number(v[4]) || 0); }); }
     // CPT まで1時間を切った（過ぎたものも含む）CPT。選んでいる CPT のうちの該当分、全CPTのときは該当する全部
-    const URG = cptList().filter(x => x.t && x.t - now < 3600000), ucs = cpt ? cpt.filter(x => URG.some(u => minKey(u.t) === minKey(x.t))) : URG;
+    const URG = cptList().filter(x => x.t && x.t - now < 3600000);
+    // 全CPT のときは、Rodeo の「Passed」の列（CPT を過ぎて残っている分）も含める
+    const PA = !cpt && P0 && P0.data ? P0.cpts().find(x => !x.t && !x.future) : null;
+    const ucs = cpt ? cpt.filter(x => URG.some(u => minKey(u.t) === minKey(x.t))) : (PA ? URG.filter(x => x.i != null) : URG);
+    const inU = t => (ucs.length && ucs.some(c => minKey(t) === minKey(c.t))) || (!!PA && (!t || t < now));
+    const odCols = PA ? ucs.concat([PA]) : ucs;
     const F = {};
     FLOORS.forEach(f => {
       const cells = {};
@@ -6426,9 +6431,10 @@ window.PKL = (function(){
         const asC = Math.min(as, od);
         // 1時間を切った CPT の付与・未付与があるか（あれば点滅）
         let ua = false, uu = false;
-        if (od && ucs.length){
-          const odU = orders(f, z, ucs), asU = Math.min(odU, sc.filter(r => r.f === f && r.z === z && inCpt(r, ucs)).reduce((s2, r) => s2 + (r.q || 0), 0));
-          const npU = odU ? npOf(f, z, ucs) : 0;
+        if (od && odCols.length){
+          const odU = orders(f, z, odCols), asU = Math.min(odU, sc.filter(r => r.f === f && r.z === z && inU(Number(r.t) || 0)).reduce((s2, r) => s2 + (r.q || 0), 0));
+          const NZu = odU ? npzRows() : null;
+          const npU = !odU ? 0 : NZu ? NZu.filter(x => x[1] === f && x[2] === z && inU(Number(x[0]) || 0)).reduce((s2, x) => s2 + (Number(x[4]) || 0), 0) : npOf(f, z, ucs);
           ua = asU > 0; uu = odU - asU - npU > 0;
         }
         cells[z] = {z, od, as: asC, un: od - asC, ps, res, np, ua, uu};
