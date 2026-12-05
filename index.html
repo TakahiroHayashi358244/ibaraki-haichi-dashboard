@@ -993,7 +993,7 @@ body.x-next .x-nbar{display:flex}
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
-  import { getDatabase, ref, onValue, set, update, remove, get, child, onDisconnect } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
+  import { getDatabase, ref, onValue, set, update, remove, get, child, onDisconnect, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js";
   import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
   const firebaseConfig = {
     apiKey: "AIzaSyD01thIqlq4VQpSe8fxU-0a_M9ynO6p0IM",
@@ -1013,6 +1013,26 @@ body.x-next .x-nbar{display:flex}
     rRef: (p) => ref(db, p),
     onValue, set, update, remove, get, child
   };
+
+  // 通信量の削減：画面が裏に回って2分たったら Firebase から切断し、表に戻ったらつなぎ直す（つなぎ直すと変わった分を取り直す）
+  //   自動修正の担当PC（Pick・Pack の自動修正を受け持っている画面）は裏でも切らない
+  const SLEEP_MS = 2 * 60000;
+  let sleepT = 0;
+  window.fbSleeping = false;
+  const fbWake = () => { clearTimeout(sleepT); sleepT = 0; if (window.fbSleeping) { window.fbSleeping = false; goOnline(db); console.log("[通信] 画面が表に戻ったのでつなぎ直しました"); } };
+  const fbSleepCheck = () => {
+    if (!document.hidden) return fbWake();
+    if (sleepT || window.fbSleeping) return;
+    sleepT = setTimeout(() => {
+      sleepT = 0;
+      if (!document.hidden) return;
+      if (typeof window.haichiKeepOnline === "function" && window.haichiKeepOnline()) { sleepT = setTimeout(fbSleepCheck, 60000); return; }   // 担当PC：1分後にもう一度確認
+      window.fbSleeping = true; goOffline(db); console.log("[通信] 画面が裏にあるので切断しました");
+    }, SLEEP_MS);
+  };
+  document.addEventListener("visibilitychange", fbSleepCheck);
+  window.addEventListener("focus", fbWake);
+  fbSleepCheck();
 
   // 匿名サインインを実行(失敗時もアプリは動かす)
   signInAnonymously(auth).catch(err => {
@@ -6551,6 +6571,7 @@ html body #pklModal .k.k{padding-bottom:20px}
   //   ヘッダーの「Pick人数」は Picking Console Sync v1.5 が送る小さい pickLiveN（人数だけ）を使う
   let liveOff = null, liveN = null, doneOff = null, pdone = null;   // pdone：Picking Console で取れた分（Picking Console Sync v1.7）
   const amLease = () => auto.on && lease && lease.pc === X_PC && Date.now() - lease.at < LEASE_MS + 60000;
+  window.haichiKeepOnline = () => { try { return !!amLease(); } catch (e) { return false; } };   // 自動修正の担当PCは裏でも切断しない
   const needLive = () => ((isOpen() || !!document.getElementById("pklDrill")) && !document.hidden) || amLease();   // 画面が裏のときは受け取らない（担当PCは別）
   function liveOn(){ if (liveOff) return; const r = R(); if (!r) return; liveOff = r.onValue(r.rRef("pickLive"), s => { live = normLive(s.val()); paint(); }) || (() => {});
     if (!doneOff) doneOff = r.onValue(r.rRef("pickDone"), s => { pdone = s.val(); paint(); }) || (() => {}); }
