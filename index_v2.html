@@ -5347,6 +5347,9 @@ body.od-focus .x-ftag .od-ft b{color:#4338ca !important;font-size:16px}
 #odCpt .cc .v b{font-size:13px}
 #odStatsBtn{height:26px !important;align-self:flex-start}
 #odFut{height:26px;align-self:flex-start;box-sizing:border-box}
+/* 点線の下の時刻バッジは出さない（その分の下の余白も詰める） */
+#odCpt .nowl span{display:none}
+#odCpt:not(:empty){margin-bottom:4px}
 .od-cpt-mini{display:inline-flex;flex-wrap:wrap;gap:3px;font-size:11px;font-weight:700;color:#475569}
 .od-cpt-mini span{border:1px solid #cbd5e1;border-radius:5px;padding:0 5px;background:#fff;white-space:nowrap}
 .od-cpt-mini span b{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#0f172a;margin-left:3px}
