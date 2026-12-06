@@ -6765,8 +6765,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     });
     // 凡例（説明の行）は出さない（2026-12-04）。その分マスを縦に広げる（fitBoard）
     h += `</div>`;   // .fitw（ここまでを画面に収める）
-    const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
-    h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
+    // 自動修正の記録の枠は出さない（記録は盤面の「操作の記録」で見る。その分マスを縦に広げる）
     const st = bd.scrollTop; bd.innerHTML = h; fitBoard(bd); bd.scrollTop = st;
     bd.querySelectorAll("[data-cell]").forEach(c => c.onclick = () => { const [f, k, a, lb, v] = c.dataset.cell.split("|"); drill(f, k, a, lb, Number(v) || 0); });
     ovCss(); bd.querySelectorAll("[data-ov]").forEach(c => c.onclick = () => { ovFrom = ""; overview(B, key, klabel); });
