@@ -777,6 +777,37 @@ body.x-next .x-nbar{display:flex}
 </style>
 <script>
 /* ================================================================
+   本番とテスト版は同じこのファイル。開いた場所で切り替わる：
+   テスト用のアドレス（raw.githack.com のテスト用URL・手元）で開いたときだけテスト版、それ以外はすべて本番。
+   テスト版：本番のデータを読んで表示するだけ。
+   ・Firebase への書き込み（set・update・remove）はすべて送らない（画面の中だけ変わり、開き直すと元に戻る）
+   ・接続中の画面（presence）に名乗らない
+   ・Pick・Pack の自動修正の担当PCにならない。朝の翌日分反映・シートの自動取込は、担当の名乗りを書けないので動かない
+   ================================================================= */
+window.HAICHI_TEST = ["raw.githack.com", "localhost", "127.0.0.1"].includes(location.hostname);
+if (window.HAICHI_TEST) document.title = "【テスト】配置ダッシュボード";
+window.X_testBlocked = 0;
+window.X_testBlock = (op, r) => {
+  window.X_testBlocked++;
+  let path = ""; try { path = decodeURIComponent(String(r && r.toString ? r.toString() : "").replace(/^https?:\/\/[^/]+\//, "")); } catch (e) {}
+  console.info(`[テスト版] ${op} を送りませんでした：${path}`);
+  const el = document.getElementById("xTestCnt"); if (el) el.textContent = `未保存 ${window.X_testBlocked}件`;
+  const now = Date.now();
+  // 自分で操作した直後（3秒以内）だけ知らせる（起動時などの自動の書き込みでは出さない）
+  if (now - (window.X_testTouchAt || 0) < 3000 && now - (window.X_testToastAt || 0) > 8000 && typeof window.X_toast === "function") { window.X_testToastAt = now; window.X_toast("テスト版のため、本番には保存していません（開き直すと元に戻ります）"); }
+  return Promise.resolve();
+};
+["pointerdown", "keydown"].forEach(t => document.addEventListener(t, () => { window.X_testTouchAt = Date.now(); }, true));
+if (window.HAICHI_TEST) document.addEventListener("DOMContentLoaded", () => {
+  const b = document.createElement("div"); b.id = "xTestBar";
+  b.style.cssText = "position:fixed;left:6px;bottom:6px;z-index:99999;background:#6b21a8;color:#fff;font:700 11px/1.3 system-ui,sans-serif;padding:4px 8px;border-radius:7px;box-shadow:0 2px 8px rgba(0,0,0,.3);opacity:.9;pointer-events:none;white-space:nowrap";
+  b.title = "本番のデータを表示しているだけです。ここでの変更は本番に保存されません。Pick・Pack の自動修正もしません。";
+  b.innerHTML = `テスト版<span style="font-weight:400">（保存しない）</span> <span id="xTestCnt" style="font-weight:400;opacity:.85"></span>`;
+  document.body.appendChild(b);
+});
+</script>
+<script>
+/* ================================================================
    翌日分の配置：当日の配置とは別の保存先（next/…）で作る
    ・翌日モードでは、名簿・配置・名前変更・FCST・特記事項などを next/ に読み書きする
    ・管理者リスト・工程マスタ・フロア・目標UPHは当日と共通
@@ -1015,6 +1046,12 @@ body.x-next .x-nbar{display:flex}
     rRef: (p) => ref(db, p),
     onValue, set, update, remove, get, child
   };
+  // テスト版：書き込みは送らない
+  if (window.HAICHI_TEST) {
+    window.fb.set = (r, v) => window.X_testBlock("set", r);
+    window.fb.update = (r, v) => window.X_testBlock("update", r);
+    window.fb.remove = r => window.X_testBlock("remove", r);
+  }
 
   // 通信量の削減：画面が裏に回って2分たったら Firebase から切断し、表に戻ったらつなぎ直す（つなぎ直すと変わった分を取り直す）
   //   自動修正の担当PC（Pick・Pack の自動修正を受け持っている画面）は裏でも切らない
@@ -1051,7 +1088,7 @@ body.x-next .x-nbar{display:flex}
       // 接続状態の監視はサインイン後に開始
       onValue(ref(db, ".info/connected"), (snap) => {
         window.fbConnected = !!snap.val();
-        if (snap.val()) { try {
+        if (snap.val() && !window.HAICHI_TEST) { try {
           let pc = localStorage.getItem("pkl_pc"); if (!pc) { pc = Math.random().toString(36).slice(2, 10); localStorage.setItem("pkl_pc", pc); }
           if (!window.__presTab) window.__presTab = pc + "_" + Math.random().toString(36).slice(2, 6);
           const pr = ref(db, "presence/haichi/" + window.__presTab);
@@ -6637,7 +6674,7 @@ html body #pklModal .k.k{padding-bottom:20px}
   //   受け取るのは：Pick状況・詳細・Pack待ち・一覧を開いているとき、自動修正の担当PCのときだけ
   //   ヘッダーの「Pick人数」は Picking Console Sync v1.5 が送る小さい pickLiveN（人数だけ）を使う
   let liveOff = null, liveN = null, doneOff = null, pdone = null;   // pdone：Picking Console で取れた分（Picking Console Sync v1.7）
-  const amLease = () => auto.on && lease && lease.pc === X_PC && Date.now() - lease.at < LEASE_MS + 60000;
+  const amLease = () => !window.HAICHI_TEST && auto.on && lease && lease.pc === X_PC && Date.now() - lease.at < LEASE_MS + 60000;
   window.haichiKeepOnline = () => { try { return !!amLease(); } catch (e) { return false; } };   // 自動修正の担当PCは裏でも切断しない
   const needLive = () => ((isOpen() || !!document.getElementById("pklDrill")) && !document.hidden) || amLease();   // 画面が裏のときは受け取らない（担当PCは別）
   function liveOn(){ if (liveOff) return; const r = R(); if (!r) return; liveOff = r.onValue(r.rRef("pickLive"), s => { live = normLive(s.val()); paint(); }) || (() => {});
@@ -7987,7 +8024,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     return false;
   }
   async function tick(){
-    const r = R(); if (!ready || !r || !auto.on || isNext()) return;
+    const r = R(); if (window.HAICHI_TEST || !ready || !r || !auto.on || isNext()) return;   // テスト版は自動修正しない
     if (quietNow()) return;
     const now = Date.now();
     // つなぎ直した直後・まだ担当の情報を受け取っていないときは名乗らない（古い情報のまま担当を奪い合わないように）
@@ -8027,7 +8064,7 @@ html body #pklModal .k.k{padding-bottom:20px}
   const PACK_TAG = "自動(パック)", PACK_LOC = "OUT|Pack", PACK_MIN = 10, PACK_TO = 25;
   let packBusy = false, packLast = "";
   async function packTick(force){
-    const r = R(); if (!r || packBusy) return;
+    const r = R(); if (window.HAICHI_TEST || !r || packBusy) return;   // テスト版は自動修正しない
     const d = new Date(), mi = d.getMinutes(); if (!force && (mi < PACK_MIN || mi >= PACK_TO)) return;
     const key = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}`;
     if (packLast === key) return;
