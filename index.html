@@ -3677,6 +3677,9 @@ render();
 /* 右側：待機・欠勤・休日と操作の記録 */
 .x-aside{display:flex;flex-direction:column;gap:8px;min-height:0}
 .x-side{background:var(--x-panel);border:1px solid var(--x-line);border-radius:12px;padding:8px;border-top:3px solid var(--pc)}
+/* 各枠の上の濃い色の線はなくす（ふつうの細い枠線にそろえる） */
+.x-sbox,.x-side{border-top:1px solid var(--x-line)}
+.x-sbox.e{border-top-style:dashed}
 .x-side h3{margin:0 0 6px;font-size:12px;font-weight:800;display:flex;justify-content:space-between;color:var(--pc)}
 .x-side h3 span{font-family:var(--x-mono);color:var(--x-sub);font-weight:600}
 .x-side .x-chips{margin-top:0;max-height:22vh;overflow:auto;padding:3px}
@@ -5303,6 +5306,19 @@ body.od-focus .x-ftag .od-ft b{color:#4338ca !important;font-size:16px}
 #odFut.off{color:#64748b}
 :is(#odCpt,.od-cptm) .sep{display:none !important;align-items:center;padding:0 6px;writing-mode:vertical-rl;font-size:9.5px;font-weight:800;color:#64748b;background:#f1f5f9;border-left:2px dashed #94a3b8;letter-spacing:1px}
 :is(#odCpt,.od-cptm) .cc.out{background:#f8fafc}
+/* 盤面の上の帯（#odCpt）：残数だけを1行で。高さを低くして、その分を配置の盤面に回す */
+#odCpt,#odCpt .tl{height:26px}
+#odCpt .ct{flex-direction:row;align-items:center;gap:6px;height:26px;padding:0 8px}
+#odCpt .ct small.at{margin-top:0}
+#odCpt .cc{height:26px;padding:0 8px;gap:6px}
+#odCpt .cc .l{flex:1 1 0;min-width:0;white-space:nowrap}
+#odCpt .cc .v{flex:none}
+#odCpt .cc .v b{font-size:13px}
+#odStatsBtn{height:26px !important;align-self:flex-start}
+#odFut{height:26px;align-self:flex-start;box-sizing:border-box}
+/* 点線の下の時刻バッジは出さない（その分の下の余白も詰める） */
+#odCpt .nowl span{display:none}
+#odCpt:not(:empty){margin-bottom:4px}
 .od-cpt-mini{display:inline-flex;flex-wrap:wrap;gap:3px;font-size:11px;font-weight:700;color:#475569}
 .od-cpt-mini span{border:1px solid #cbd5e1;border-radius:5px;padding:0 5px;background:#fff;white-space:nowrap}
 .od-cpt-mini span b{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#0f172a;margin-left:3px}
@@ -5649,6 +5665,8 @@ window.ODR = (function(){
       fut.querySelector("input").onchange = ev => setCol(ev.target.checked ? "__sum" : "__today");
       bar.append(btn, el, fut);
       const st = document.getElementById("stats"); (st ? st.parentNode : document.body).insertBefore(bar, st ? st.nextSibling : null);
+      // 帯が出た・高さが変わったら、配置の盤面の高さを画面に合わせ直す（帯は盤面の後から出るので、そのままだと盤面が下にはみ出す）
+      if (window.ResizeObserver) new ResizeObserver(() => { const m = document.querySelector("#scroll .x-main"); if (m && typeof X_sizeMain === "function"){ X_sizeMain(m); if (typeof X_fit === "function") X_fit(); } }).observe(bar);
     }
     placeNextBar();
     const futEl = document.getElementById("odFut");
@@ -5659,7 +5677,7 @@ window.ODR = (function(){
     if (futEl){ futEl.style.display = ""; const on = (M.baseKey || M.key) !== "__today"; futEl.querySelector("input").checked = on; futEl.classList.toggle("off", !on); }
     el.title = "CPTを押すと、そのCPTの数だけで盤面を強調（もう一度押すと解除）。左の「CPT」を押すと詳細";
     el.onclick = ev => cptClick(ev, true);
-    el.innerHTML = stripHtml();
+    el.innerHTML = stripHtml(true);
   }
   function cptClick(ev, openOnCt){
     const cc = ev.target.closest(".cc");
@@ -5669,7 +5687,8 @@ window.ODR = (function(){
      進捗モニターと同じく、時間が進むと CPT が右から左へ流れる。点線＝いま。
      左端に CPT（取得時刻）と Passed（過ぎた分の合計）を固定。点線より左は過ぎたCPT（Rodeo の数）。 */
   const SLOT = 214, NOWX = 214;
-  function stripHtml(){
+  // lite＝盤面の上の帯：残数だけを1行で出す（Air・PICK／PACK の残りはカーソルを合わせると出す）。オーダー画面の帯はこれまでどおり
+  function stripHtml(lite){
     const L = cpts(); if (!L.length) return "";
     const M = metric();
     const single = viewMode !== "multi", fr = single ? rowsOf(curFloor) : null, al = allRows();
@@ -5692,10 +5711,12 @@ window.ODR = (function(){
       const fv = flowNp(x), a = fv != null ? fv : named ? cptSum(al, x.i) : 0, v = !single ? a : named ? cptSum(fr, x.i) : null;
       const av = named ? (single ? cptSum(fa, x.i) : cptSum(aa, x.i)) : null, aA = named ? cptSum(aa, x.i) : null;
       const k = named ? pkKey(x.i) : "";
-      return `<div class="cc ${named ? cptCls(x, v == null ? a : v) : "pst"}${M.focus && M.focus.i === x.i && named ? " sel" : ""}" data-k="${esc(k)}"${pos != null ? ` style="left:${pos.toFixed(0)}px"` : ""} title="${esc((x.h || x.label).replace(/\n/g, " "))}${single && v != null ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}${aA != null ? `（Air ${nf(aA)}）` : ""}`}${esc(othOf(x))}${named ? "\n押すと、このCPTの数だけで盤面を強調（もう一度押すと解除）" : "\n過ぎたCPT（Rodeo の数）"}">`
-        + `<span class="cl"><span class="l">${esc(x.label)}${x.next ? "・" + leftTxt(x) : ""}</span>`
-        + `<span class="v"><b>${nf(v == null ? a : v)}</b>${single && v != null ? `／${nf(a)}` : single ? "<small>全体</small>" : ""}</span>`
-        + (av != null ? `<span class="a"><em>Air</em>${nf(av)}${single ? `／${nf(aA)}` : ""}</span>` : `<span class="a"></span>`) + `</span>` + pbHtml(x) + `</div>`;
+      return `<div class="cc ${named ? cptCls(x, v == null ? a : v) : "pst"}${M.focus && M.focus.i === x.i && named ? " sel" : ""}" data-k="${esc(k)}"${pos != null ? ` style="left:${pos.toFixed(0)}px"` : ""} title="${esc((x.h || x.label).replace(/\n/g, " "))}${single && v != null ? `\n${curFloor}：${nf(v)}（Air ${nf(av)}）　全体：${nf(a)}（Air ${nf(aA)}）` : `\n全体：${nf(a)}${aA != null ? `（Air ${nf(aA)}）` : ""}`}${esc(othOf(x))}${lite ? esc(pkTxt(x)) : ""}${named ? "\n押すと、このCPTの数だけで盤面を強調（もう一度押すと解除）" : "\n過ぎたCPT（Rodeo の数）"}">`
+        + (lite
+          ? `<span class="l">${esc(x.label)}${x.next ? "・" + leftTxt(x) : ""}</span><span class="v"><b>${nf(v == null ? a : v)}</b>${single && v != null ? `／${nf(a)}` : single ? "<small>全体</small>" : ""}</span></div>`
+          : `<span class="cl"><span class="l">${esc(x.label)}${x.next ? "・" + leftTxt(x) : ""}</span>`
+            + `<span class="v"><b>${nf(v == null ? a : v)}</b>${single && v != null ? `／${nf(a)}` : single ? "<small>全体</small>" : ""}</span>`
+            + (av != null ? `<span class="a"><em>Air</em>${nf(av)}${single ? `／${nf(aA)}` : ""}</span>` : `<span class="a"></span>`) + `</span>` + pbHtml(x) + `</div>`);
     };
     // 流れる部分：名前つきの CPT（1st…）と、点線より左の過ぎた CPT（Rodeo の flow から）、最後に Future
     const now = Date.now(), mk = t => Math.floor(t / 60000);
@@ -5715,7 +5736,7 @@ window.ODR = (function(){
       + `<div class="tl"><div class="nowl" style="left:${NOWX}px"><span>${hm(now)}</span></div>${tl}</div>`;
   }
   // 時間とともに流れるように、30秒ごとに帯だけ描き直す
-  setInterval(() => { try { const e = document.getElementById("odCpt"); if (e && data && odShow()) e.innerHTML = stripHtml(); const m = document.getElementById("odCptM"); if (m) m.innerHTML = stripHtml(); } catch (e) {} }, 30000);
+  setInterval(() => { try { const e = document.getElementById("odCpt"); if (e && data && odShow()) e.innerHTML = stripHtml(true); const m = document.getElementById("odCptM"); if (m) m.innerHTML = stripHtml(); } catch (e) {} }, 30000);
   function allRows(){ if (!data || !data.floors) return []; return FLOORS.flatMap(f => (data.floors[f] && data.floors[f].rows) || []); }
   const rowsOf = f => (data && data.floors && data.floors[f] && data.floors[f].rows) || [];
 
@@ -5802,6 +5823,12 @@ window.ODR = (function(){
     const pk = o.np, pc = o.np + o.pip, tot = pc + o.mp;
     const bar = (lb, r, col, tt) => `<div title="${tt}"><span>${lb}</span><s>${tot && r ? `<i style="width:${Math.max(4, r / tot * 100).toFixed(1)}%;background:${col}"></i>` : ""}</s><b class="${r ? "" : "no"}">${nf(r)}</b></div>`;
     return `<span class="pb">${bar("PICK", pk, "#0e7490", `PICK 残り ${nf(pk)}（Pick済み ${nf(tot - pk)}／総数 ${nf(tot)}）`)}${bar("PACK", pc, "#be185d", `PACK 残り ${nf(pc)}（Pack済み ${nf(o.mp)}／総数 ${nf(tot)}）`)}</span>`;
+  }
+  // 盤面の上の帯（残数だけ）で、カーソルを合わせたときに出す PICK・PACK の残り
+  function pkTxt(x){
+    const o = flowOf(x); if (!o) return "";
+    const pk = o.np, pc = o.np + o.pip, tot = pc + o.mp;
+    return `\nPICK 残り ${nf(pk)}（総数 ${nf(tot)}）　PACK 残り ${nf(pc)}`;
   }
   // CPT（cpts() の1つ）に当たる未ピック（NonPick を除く）の数。flow がなければ null
   function flowNp(x){
@@ -6707,8 +6734,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     });
     // 凡例（説明の行）は出さない（2026-12-04）。その分マスを縦に広げる（fitBoard）
     h += `</div>`;   // .fitw（ここまでを画面に収める）
-    const logs = (typeof X_LOGS !== "undefined" ? X_LOGS : []).filter(l => String(l.msg || "").indexOf(AUTO_TAG) === 0).slice(-6).reverse();
-    h += `<div class="log"><b>自動修正の記録</b>（戻すときは盤面の「操作の記録」の「1つ戻す」）<br>${logs.length ? logs.map(l => `${hm(l.at)}　${esc(String(l.msg).replace(AUTO_TAG + "：", ""))}${l.undone ? "（戻し済み）" : ""}`).join("<br>") : "まだありません"}</div>`;
+    // 自動修正の記録の枠は出さない（記録は盤面の「操作の記録」で見る。その分マスを縦に広げる）
     const st = bd.scrollTop; bd.innerHTML = h; fitBoard(bd); bd.scrollTop = st;
     bd.querySelectorAll("[data-cell]").forEach(c => c.onclick = () => { const [f, k, a, lb, v] = c.dataset.cell.split("|"); drill(f, k, a, lb, Number(v) || 0); });
     ovCss(); bd.querySelectorAll("[data-ov]").forEach(c => c.onclick = () => { ovFrom = ""; overview(B, key, klabel); });
