@@ -6916,7 +6916,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     const has = list.some(f => f && f.rtp != null);
     const rows = list.filter(f => f && Number(f.rtp) > 0), now = Date.now();
     const tot = rows.reduce((s, f) => s + (Number(f.rtp) || 0), 0);
-    // 表：行＝CPT の時刻、列＝日付、右端＝日をまたいだその時刻の合計、下端＝日ごとの合計
+    // 表：行＝CPT の時刻、列＝日付、右端＝CPT合計（日をまたいだその時刻の合計）、下端＝日ごとの合計
     const dk = t => { const d = new Date(t); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
     const hm = t => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); };
     const days = [...new Set(rows.filter(f => f.t).map(f => dk(f.t)))].sort((a, b) => a - b);
@@ -6930,7 +6930,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     el.innerHTML = `<div class="rh"><b>ReadyToPick</b><span>CPT ごと（Rodeo の PredictedCharge）</span><button aria-label="閉じる">×</button></div>` +
       (!has ? `<div class="rn">まだ数が届いていません。Rodeo の送信スクリプトを sheetsync-44 以降にしてください。</div>`
         : !rows.length ? `<div class="rn">ReadyToPick はありません</div>`
-        : `<div class="rt">合計 <b>${nf(tot)}</b></div><table class="rtb"><thead><tr><th>CPT</th>${days.map(d => `<th>${dl(d)}</th>`).join("")}<th class="sm">日をまたいだ合計</th></tr></thead><tbody>` +
+        : `<div class="rt">合計 <b>${nf(tot)}</b></div><table class="rtb"><thead><tr><th>CPT</th>${days.map(d => `<th>${dl(d)}</th>`).join("")}<th class="sm">CPT合計</th></tr></thead><tbody>` +
           (early ? `<tr><td class="tm">Earlier</td>${days.map(() => "<td></td>").join("")}<td class="sm">${nf(early)}</td></tr>` : "") +
           tms.map(m => `<tr><td class="tm">${tl(m)}</td>${days.map(d => { const k = m + "_" + d, v = cell[k]; return `<td class="${onC[k] ? "on" : ""}${pastC[k] ? " past" : ""}">${v ? nf(v) : ""}</td>`; }).join("")}<td class="sm">${nf(rowSum(m))}</td></tr>`).join("") +
           `</tbody><tfoot><tr><td class="tm">日の合計</td>${days.map(d => `<td>${nf(daySum(d))}</td>`).join("")}<td class="sm">${nf(tot)}</td></tr></tfoot></table>` +
