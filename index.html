@@ -6726,7 +6726,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     const unNp = FLOORS.reduce((s, f) => s + B.cols.reduce((t, z) => { const C = B.F[f] && B.F[f].cells[z]; return t + (C ? Math.min(C.np || 0, C.un || 0) : 0); }, 0), 0);
     const unOk = Math.max(0, B.un - unNp);
     let h = `<div class="fitw"><div class="kpis">
-      <div class="k ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>${esc(lbl)}</span><div class="kv"><b>${nf(B.od)}</b>${odNpLine(npOd(B))}</div></div>
+      <div class="k ovk" data-rtp title="押すと CPT ごとの ReadyToPick（Rodeo の PredictedCharge）"><span>${esc(lbl)}</span><div class="kv"><b>${nf(B.od)}</b>${odNpLine(npOd(B))}</div></div>
       <div class="k kp ovk" data-ov title="押すと全フロアの付与済み・未付与の一覧"><span>付与済み（スキャナー内）</span><b>${nf(B.as)}</b></div>
       <div class="k ovk${unOk ? " ng" : ""}" data-ov title="押すと全フロアの付与済み・未付与の一覧${unNp ? `\n未付与 ${nf(B.un)}（うち NonPick ${nf(unNp)}）` : ""}"><span>未付与</span><div class="kv"><b>${nf(unOk)}</b>${unNp ? `<small class="knp">NonPick ${nf(unNp)}個</small>` : ""}</div></div>
       <div class="k"><span>ピック中の人</span><b>${B.n}<small>人</small></b></div></div>`;
@@ -6775,6 +6775,7 @@ html body #pklModal .k.k{padding-bottom:20px}
     const st = bd.scrollTop; bd.innerHTML = h; fitBoard(bd); bd.scrollTop = st;
     bd.querySelectorAll("[data-cell]").forEach(c => c.onclick = () => { const [f, k, a, lb, v] = c.dataset.cell.split("|"); drill(f, k, a, lb, Number(v) || 0); });
     ovCss(); bd.querySelectorAll("[data-ov]").forEach(c => c.onclick = () => { ovFrom = ""; overview(B, key, klabel); });
+    bd.querySelectorAll("[data-rtp]").forEach(c => c.onclick = ev => { ev.stopPropagation(); rtpPop(c, B.cpt); });
     // 一覧を開いているときは、盤面と一緒に新しいデータで描き直す
     const ov = document.querySelector("#pklDrill .dk.ov"); if (ov) overview0(B, key, klabel);
   }
@@ -6905,6 +6906,40 @@ html body #pklModal .k.k{padding-bottom:20px}
     ovFrom = ""; binsWant = false; el.remove();
   }
   let ovFrom = "";   // "pack"＝Pack待ちから開いた（戻るボタンを出す）
+  /* CPT ごとの ReadyToPick（Rodeo の PredictedCharge。まだ Pick の指示になっていない予測の数）を、押したタイルの下に小窓で出す
+     数は Rodeo の送信スクリプト（sheetsync-44〜）が rodeoFlow の各 CPT に rtp として入れる。sel＝選んでいる CPT（太字にする） */
+  function rtpPop(anchor, sel){
+    const old = document.getElementById("rtpPop"); if (old) { old.remove(); if (old._a === anchor) return; }
+    const P = c4(), F = P && P.flowAny ? P.flowAny() : null, list = F ? (Array.isArray(F) ? F : Object.values(F)) : [];
+    const mk = t => Math.floor(t / 60000), on = new Set((sel || []).map(x => mk(x.t)));
+    const lab = t => { const d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    const has = list.some(f => f && f.rtp != null);
+    const rows = list.filter(f => f && Number(f.rtp) > 0).sort((a, b) => (a.t || 0) - (b.t || 0));
+    const tot = rows.reduce((s, f) => s + (Number(f.rtp) || 0), 0), now = Date.now();
+    const el = document.createElement("div"); el.id = "rtpPop"; el._a = anchor;
+    el.innerHTML = `<div class="rh"><b>ReadyToPick</b><span>CPT ごと</span><button aria-label="閉じる">×</button></div>` +
+      (!has ? `<div class="rn">まだ数が届いていません。Rodeo の送信スクリプトを sheetsync-44 以降にしてください。</div>`
+        : `<div class="rt">合計 <b>${nf(tot)}</b></div>` + (rows.length ? rows.map(f => `<div class="rr${on.has(mk(f.t || 0)) ? " on" : ""}${f.t && f.t < now ? " past" : ""}"><span>${f.t ? lab(f.t) : "Earlier"}</span><b>${nf(f.rtp)}</b></div>`).join("") : `<div class="rn">ReadyToPick はありません</div>`) +
+          `<div class="rf">Rodeo の PredictedCharge。0 の CPT は出していません</div>`);
+    if (!document.getElementById("rtpCss")) { const st = document.createElement("style"); st.id = "rtpCss"; st.textContent = `
+#rtpPop{position:fixed;z-index:100000;width:230px;max-height:70vh;overflow:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.25);font-size:13px;color:#0f172a}
+#rtpPop .rh{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #e2e8f0;background:#fff7ed;position:sticky;top:0}
+#rtpPop .rh b{font-size:14px}#rtpPop .rh span{font-size:11px;color:#64748b}
+#rtpPop .rh button{margin-left:auto;border:none;background:none;font-size:18px;line-height:1;cursor:pointer;color:#475569}
+#rtpPop .rt{padding:6px 12px;font-size:12px;color:#475569;border-bottom:1px dashed #e2e8f0}#rtpPop .rt b{font-size:16px;color:#c2410c}
+#rtpPop .rr{display:flex;justify-content:space-between;padding:4px 12px;border-bottom:1px solid #f1f5f9}
+#rtpPop .rr b{font-variant-numeric:tabular-nums}#rtpPop .rr.past span{color:#dc2626}
+#rtpPop .rr.on{background:#fef3c7;font-weight:800}
+#rtpPop .rn{padding:10px 12px;color:#64748b;font-size:12px}#rtpPop .rf{padding:6px 12px 8px;color:#94a3b8;font-size:10.5px}`; document.head.appendChild(st); }
+    document.body.appendChild(el);
+    const r = anchor.getBoundingClientRect();
+    el.style.left = Math.max(8, Math.min(r.left, innerWidth - el.offsetWidth - 8)) + "px";
+    el.style.top = Math.min(r.bottom + 6, innerHeight - el.offsetHeight - 8) + "px";
+    const close = () => { el.remove(); document.removeEventListener("pointerdown", out, true); };
+    const out = e => { if (!el.contains(e.target) && !anchor.contains(e.target)) close(); };
+    el.querySelector(".rh button").onclick = close;
+    setTimeout(() => document.addEventListener("pointerdown", out, true), 0);
+  }
   function ovCss(){
     if (document.getElementById("pklOvCss")) return;
     const s = document.createElement("style"); s.id = "pklOvCss";
@@ -7502,7 +7537,10 @@ html body #pklModal .k.k{padding-bottom:20px}
     show(`<div style="padding:0 16px 16px">` + kp + sum + lg + `<div class="tg-grid" style="grid-template-columns:repeat(${fls.length},minmax(0,1fr))">${cols}</div></div>`);
     const box = document.getElementById("pklDrill");
     // 上の数字のタイルを押すと、全フロアの付与済み・未付与の一覧（Pick状況と同じ。選んでいる CPT のまま）
-    ovCss(); box.querySelectorAll(".tg-kpis .k").forEach(k => { k.title = "押すと全フロアの付与済み・未付与の一覧"; k.onclick = () => {
+    ovCss(); box.querySelectorAll(".tg-kpis .k").forEach((k, i) => {
+      // いちばん左（オーダー）のタイルだけは、CPT ごとの ReadyToPick を出す
+      if (i === 0) { k.title = "押すと CPT ごとの ReadyToPick（Rodeo の PredictedCharge）"; k.onclick = ev => { ev.stopPropagation(); rtpPop(k, PB && PB.cpt); }; return; }
+      k.title = "押すと全フロアの付与済み・未付与の一覧"; k.onclick = () => {
       if (!PB) return;
       sel = isAll || !PB.cpt ? ["all"] : PB.cpt.map(x => String(x.t));
       ovFrom = "pack"; ovCss();
