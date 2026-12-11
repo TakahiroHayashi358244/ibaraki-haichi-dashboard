@@ -6115,6 +6115,16 @@ window.ODR = (function(){
         const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
         h += `<div class="od-cgh">シフト内 ${esc(shiftCutTxt())}${Lout.length ? `<span>点線＝シフト外</span>` : ""}</div><div class="od-cg">${Lin.map(cell).join("")}${Lout.map(cell).join("")}</div>`;
       } }
+    // CPT 別 × フロア（CPTごとのカードのすぐ下）
+    { const L = cpts();
+      if (L.length){
+        h += `<div class="od-sec"><h3>CPT別のオーダー</h3><table class="od-t"><thead><tr><th>フロア</th>${L.map(x => `<th style="${x.next ? "color:#c2410c" : x.inShift ? "" : "color:#94a3b8;background:#f1f5f9"}">${x.inShift ? "" : "<small>シフト外</small><br>"}${esc(x.label)}${x.next ? "<br><small>" + leftTxt(x) + "</small>" : ""}</th>`).join("")}<th>合計</th></tr></thead><tbody>`;
+        S.fs.forEach(x => { h += `<tr><td><span class="fl" style="background:hsl(${floorHue(x.f)},55%,42%)">${x.f}</span></td>${L.map(c => { const v = cptSum(x.rows, c.i); return `<td${pkAttr(x.f, c.i, "", v)} style="${c.passed && v ? "color:#dc2626;font-weight:800" : c.next ? "color:#c2410c;font-weight:800" : ""}">${nf(v)}</td>`; }).join("")}<td><b>${nf(L.reduce((s, c) => s + cptSum(x.rows, c.i), 0))}</b></td></tr>`; });
+        const all = allRows();
+        h += `<tr class="tot"><td>合計</td>${L.map(c => `<td${pkAttr("", c.i, "", cptSum(all, c.i))}>${nf(cptSum(all, c.i))}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0))}</td></tr></tbody></table>
+          <div class="od-note">・Passed（CPTを過ぎた分）が残っているところは赤、次のCPTはオレンジで表示します。数字を押すと、誰に付与されているか・どのコンテナかを表示します（Picking Console 連携）。</div></div>`;
+      }
+    }
     h += `<div class="od-kpis">
       <div class="od-kpi"><div class="l">全体オーダー（${esc(S.m.label)}）</div><div class="v">${nf(S.total)}</div></div>
       <div class="od-kpi od-pkp" data-pkp="" title="押すと、今ピックが付与されている人の一覧（Picking Console 連携）"><div class="l">Pick 配置 <small style="color:#94a3b8">▼ 付与中の人</small></div><div class="v">${S.hc}<small>名</small></div><div class="s">LH ${fmtLHval(S.lh)}h</div></div>
@@ -6147,16 +6157,6 @@ window.ODR = (function(){
 
     // CPTごとの流れ（Rodeo）：未ピック → Scan待ち → 完了。NonPick・Scan不可・ProblemSolving は脇に
     h += flowHtml();
-    // CPT 別 × フロア
-    { const L = cpts();
-      if (L.length){
-        h += `<div class="od-sec"><h3>CPT別のオーダー</h3><table class="od-t"><thead><tr><th>フロア</th>${L.map(x => `<th style="${x.next ? "color:#c2410c" : x.inShift ? "" : "color:#94a3b8;background:#f1f5f9"}">${x.inShift ? "" : "<small>シフト外</small><br>"}${esc(x.label)}${x.next ? "<br><small>" + leftTxt(x) + "</small>" : ""}</th>`).join("")}<th>合計</th></tr></thead><tbody>`;
-        S.fs.forEach(x => { h += `<tr><td><span class="fl" style="background:hsl(${floorHue(x.f)},55%,42%)">${x.f}</span></td>${L.map(c => { const v = cptSum(x.rows, c.i); return `<td${pkAttr(x.f, c.i, "", v)} style="${c.passed && v ? "color:#dc2626;font-weight:800" : c.next ? "color:#c2410c;font-weight:800" : ""}">${nf(v)}</td>`; }).join("")}<td><b>${nf(L.reduce((s, c) => s + cptSum(x.rows, c.i), 0))}</b></td></tr>`; });
-        const all = allRows();
-        h += `<tr class="tot"><td>合計</td>${L.map(c => `<td${pkAttr("", c.i, "", cptSum(all, c.i))}>${nf(cptSum(all, c.i))}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0))}</td></tr></tbody></table>
-          <div class="od-note">・Passed（CPTを過ぎた分）が残っているところは赤、次のCPTはオレンジで表示します。数字を押すと、誰に付与されているか・どのコンテナかを表示します（Picking Console 連携）。</div></div>`;
-      }
-    }
     // フロアごとの明細（Pickゾーン別・Process Path × Pick Area）
     h += `<div class="od-sec"><h3>フロア別の明細</h3>`;
     S.fs.forEach(x => {
