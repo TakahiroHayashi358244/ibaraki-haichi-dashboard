@@ -5522,6 +5522,9 @@ header.hc6 .zoom-ctrl{display:none}
 .od-cg .nx{background:#fff7ed;border-color:#fdba74} .od-cg .nx span,.od-cg .nx b{color:#c2410c}
 .od-cg .ot{background:#f8fafc;border-style:dashed} .od-cg .ot span{color:#94a3b8}
 .od-cg .z b{color:#94a3b8}
+.od-cg i{display:block;text-align:right;font-style:normal;font-size:11px;font-weight:800;line-height:1.3} .od-cg .xo{color:#64748b} .od-cg .xp{color:#b45309}
+.od-t tr.xoth td{color:#64748b;background:#f8fafc} .od-t tr.xall td{background:#eef2ff!important}
+.od-t tr.xpc td{color:#b45309;background:#fffbeb} .od-t tr.xpc td:first-child{font-weight:800}
 .od-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px;font-size:12px;color:var(--sub)}
 .od-top label.od-fut{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:var(--panel,#fff);font-weight:800;color:var(--txt,#0f172a);cursor:pointer;user-select:none;white-space:nowrap}
 .od-top label.od-fut input{width:16px;height:16px;margin:0;cursor:pointer;accent-color:#0f766e}
@@ -6081,6 +6084,17 @@ window.ODR = (function(){
   }
   function close(){ document.getElementById("orderModal").classList.remove("open"); }
 
+  /* CPTごとの、2F〜6F 以外のロケ（Process Path 別）・PredictedCharge・ReadyToPick の数（Rodeo）。
+     2F〜6F 以外は rodeoOrder.others［CPT時刻, ロケ, 数, Process Path］、PredictedCharge・ReadyToPick は CPTごとの流れ（flow の rtp・rdy。rdy は sheetsync-45〜） */
+  function cptExtra(L){
+    const now = Date.now(), mkm = t => Math.floor((t || 0) / 60000);
+    const namedTs = L.filter(c => c.t && !/passed|future/i.test(c.h)).map(c => c.t), lastT = namedTs.length ? Math.max(...namedTs) : 0;
+    const hit = (t, x) => /passed/i.test(x.h || "") ? (!t || (t < now && !namedTs.some(n => mkm(n) === mkm(t)))) : /future/i.test(x.h || "") ? !!t && mkm(t) > mkm(lastT) : !!t && !!x.t && mkm(t) === mkm(x.t);
+    const O0 = (src === "rodeo" && data && data.others) || [], O = Array.isArray(O0) ? O0 : Object.values(O0), CF = curFlow(), F0 = (CF && CF.flow) || [], F = (Array.isArray(F0) ? F0 : Object.values(F0)).filter(Boolean);
+    const oth = {}; O.forEach(o => { o = Array.isArray(o) ? o : Object.values(o || {}); const pp = String(o[3] || "(未設定)"); oth[pp] = oth[pp] || L.map(() => 0); L.forEach((x, k) => { if (hit(Number(o[0]) || 0, x)) oth[pp][k] += Number(o[2]) || 0; }); });
+    const fsum = key => L.map(x => F.filter(f => hit(Number(f.t) || 0, x)).reduce((s, f) => s + (Number(f[key]) || 0), 0));
+    return { oth, othT: L.map((x, k) => Object.values(oth).reduce((s, a) => s + a[k], 0)), pc: fsum("rtp"), rdy: fsum("rdy"), hasPc: F.some(f => f.rtp != null), hasRdy: F.some(f => f.rdy != null) };
+  }
   function paintModal(){
     const body = document.getElementById("orderBody");
     if (!body || !document.getElementById("orderModal").classList.contains("open")) return;
@@ -6109,9 +6123,12 @@ window.ODR = (function(){
     // CPTごとの数（スマホの階層別オーダーと同じ並び）：シフト内のCPTのあとに、シフト外（区切りより後のCPT・Future）を点線で並べる
     { const L = cpts(), c = cols(), all = allRows(), air = all.filter(r => /_air/i.test(String(r[c.iPA] || "")));
       if (L.length){
-        const cell = x => { const v = cptSum(all, x.i), a = cptSum(air, x.i);
+        const XT = cptExtra(L);
+        const cell = x => { const v = cptSum(all, x.i), a = cptSum(air, x.i), k = L.indexOf(x), ot = XT.othT[k] || 0;
           const cl = (x.passed && v ? "lt" : x.next ? "nx" : "") + (v ? "" : " z") + (x.inShift ? "" : " ot");
-          return `<div class="${cl}"><span>${esc(x.label)}</span><small>${x.next ? esc(leftTxt(x)) : "&nbsp;"}</small><b>${nf(v)}</b><em>Air ${nf(a)}</em></div>`; };
+          return `<div class="${cl}"><span>${esc(x.label)}</span><small>${x.next ? esc(leftTxt(x)) : "&nbsp;"}</small><b>${nf(v)}</b><em>Air ${nf(a)}</em>`
+            + (ot ? `<i class="xo" title="2F〜6F 以外のロケ（Process Path 別は下の表）">ほか ${nf(ot)}</i>` : "")
+            + (XT.pc[k] || XT.rdy[k] ? `<i class="xp">${XT.pc[k] ? `PC ${nf(XT.pc[k])}` : ""}${XT.pc[k] && XT.rdy[k] ? "・" : ""}${XT.rdy[k] ? `RTP ${nf(XT.rdy[k])}` : ""}</i>` : "") + `</div>`; };
         const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
         h += `<div class="od-cgh">シフト内 ${esc(shiftCutTxt())}${Lout.length ? `<span>点線＝シフト外</span>` : ""}</div><div class="od-cg">${Lin.map(cell).join("")}${Lout.map(cell).join("")}</div>`;
       } }
@@ -6120,9 +6137,21 @@ window.ODR = (function(){
       if (L.length){
         h += `<div class="od-sec"><h3>CPT別のオーダー</h3><table class="od-t"><thead><tr><th>フロア</th>${L.map(x => `<th style="${x.next ? "color:#c2410c" : x.inShift ? "" : "color:#94a3b8;background:#f1f5f9"}">${x.inShift ? "" : "<small>シフト外</small><br>"}${esc(x.label)}${x.next ? "<br><small>" + leftTxt(x) + "</small>" : ""}</th>`).join("")}<th>合計</th></tr></thead><tbody>`;
         S.fs.forEach(x => { h += `<tr><td><span class="fl" style="background:hsl(${floorHue(x.f)},55%,42%)">${x.f}</span></td>${L.map(c => { const v = cptSum(x.rows, c.i); return `<td${pkAttr(x.f, c.i, "", v)} style="${c.passed && v ? "color:#dc2626;font-weight:800" : c.next ? "color:#c2410c;font-weight:800" : ""}">${nf(v)}</td>`; }).join("")}<td><b>${nf(L.reduce((s, c) => s + cptSum(x.rows, c.i), 0))}</b></td></tr>`; });
-        const all = allRows();
-        h += `<tr class="tot"><td>合計</td>${L.map(c => `<td${pkAttr("", c.i, "", cptSum(all, c.i))}>${nf(cptSum(all, c.i))}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0))}</td></tr></tbody></table>
-          <div class="od-note">・Passed（CPTを過ぎた分）が残っているところは赤、次のCPTはオレンジで表示します。数字を押すと、誰に付与されているか・どのコンテナかを表示します（Picking Console 連携）。</div></div>`;
+        const all = allRows(), XT = cptExtra(L), sumA = a => a.reduce((s, v) => s + v, 0);
+        h += `<tr class="tot"><td>2F〜6F 計</td>${L.map(c => `<td${pkAttr("", c.i, "", cptSum(all, c.i))}>${nf(cptSum(all, c.i))}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0))}</td></tr>`;
+        // 2F〜6F 以外のロケ（Process Path 別）と、Rodeo の PickingNotYetPicked と同じ全体
+        const ppk = Object.keys(XT.oth).sort((a, b) => sumA(XT.oth[b]) - sumA(XT.oth[a]));
+        if (ppk.length){
+          ppk.forEach(pp => { h += `<tr class="xoth"><td title="2F〜6F 以外のロケ">ほか：${esc(pp)}</td>${XT.oth[pp].map(v => `<td>${v ? nf(v) : ""}</td>`).join("")}<td>${nf(sumA(XT.oth[pp]))}</td></tr>`; });
+          h += `<tr class="tot xall"><td>全体（Rodeo）</td>${L.map((c, k) => `<td>${nf(cptSum(all, c.i) + XT.othT[k])}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0) + sumA(XT.othT))}</td></tr>`;
+        }
+        // PredictedCharge・ReadyToPick（Rodeo の Planned・Picking の行。上の数には入らない）
+        if (XT.hasPc) h += `<tr class="xpc"><td title="Rodeo の PredictedCharge（まだ確定していない予測）">PredictedCharge</td>${XT.pc.map(v => `<td>${v ? nf(v) : ""}</td>`).join("")}<td>${nf(sumA(XT.pc))}</td></tr>`;
+        h += `<tr class="xpc"><td title="Rodeo の ReadyToPick">ReadyToPick</td>${XT.hasRdy ? XT.rdy.map(v => `<td>${v ? nf(v) : ""}</td>`).join("") + `<td>${nf(sumA(XT.rdy))}</td>` : `<td colspan="${L.length + 1}" style="text-align:left;color:#94a3b8">Rodeo の送信スクリプトを sheetsync-45 以降にすると出ます</td>`}</tr>`;
+        h += `</tbody></table>
+          <div class="od-note">・Passed（CPTを過ぎた分）が残っているところは赤、次のCPTはオレンジで表示します。数字を押すと、誰に付与されているか・どのコンテナかを表示します（Picking Console 連携）。<br>
+          ・「ほか」は 2F〜6F 以外のロケ（P-9 など）の残りを Process Path 別に出したもので、フロアの数には入れていません。「全体（Rodeo）」が Rodeo の PickingNotYetPicked と同じ数です。<br>
+          ・PredictedCharge・ReadyToPick は Rodeo のその行の数で、オーダーの数には入れていません。</div></div>`;
       }
     }
     h += `<div class="od-kpis">
