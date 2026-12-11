@@ -4141,12 +4141,13 @@ function X_fitArea(a){
   shrink();
   if (X_over(b)) a.classList.add("scrolls");   // 一番小さくしても入らない（拡大したとき等）→ その枠だけスクロール
 }
-// はみ出しているか：中身の一番下が枠の下からはみ出しているときだけ（影や丸めの数ピクセルは数えない）
+// はみ出しているか：中身の一番下が色の枠の下の線からはみ出しているときだけ（枠の内側の余白に少しかかるのは入っているとみなす）
 function X_over(b){
   if (b.scrollHeight <= b.clientHeight + 1) return false;
-  const bot = b.getBoundingClientRect().bottom; let m = 0;
+  // 枠（OUTBOUND などの色の枠）の内側の下まで使ってよい：中身の一番下が、色の枠の下の線より上なら入っているとみなす
+  const ar = b.closest(".x-area"), bot = (ar || b).getBoundingClientRect().bottom - 2; let m = 0;
   [...b.children].forEach(c => { if (c.offsetParent !== null) m = Math.max(m, c.getBoundingClientRect().bottom); });
-  return m > bot + 3;
+  return m > bot;
 }
 function X_fit(){
   const sc = document.getElementById("scroll"); if (sc) sc.classList.remove("k1", "k2");
