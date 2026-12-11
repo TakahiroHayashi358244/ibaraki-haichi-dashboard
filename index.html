@@ -5395,6 +5395,7 @@ body.od-stats-closed #stats{display:none}
 :is(#odCpt,.od-cptm) .nowl{position:absolute;top:-3px;bottom:-4px;width:0;border-left:2px dashed #0f172a;z-index:0;pointer-events:none}
 :is(#odCpt,.od-cptm) .nowl span{position:absolute;top:100%;left:-20px;width:38px;text-align:center;background:#0f172a;color:#fff;font-size:9px;font-weight:800;border-radius:7px;font-family:ui-monospace,Menlo,monospace;line-height:13px}
 :is(#odCpt,.od-cptm) .cc.pst{background:#f8fafc}
+:is(#odCpt,.od-cptm) .cc.xex{flex:none;cursor:default;background:#faf5ff} :is(#odCpt,.od-cptm) .cc.xex .l,:is(#odCpt,.od-cptm) .cc.xex b{color:#6d28d9}
 :is(#odCpt,.od-cptm) .cc .v small{font-size:9px;margin-left:3px}
 #odCpt:empty{display:none}
 :is(#odCpt,.od-cptm) .ct{display:flex;flex-direction:column;justify-content:center;height:44px;box-sizing:border-box;padding:0 10px;font-size:11px;font-weight:800;color:#fff;background:#0f766e;line-height:1.25;border-radius:8px}
@@ -5529,6 +5530,8 @@ header.hc6 .zoom-ctrl{display:none}
 .od-cg ul.pp li b{font-size:11.5px;font-weight:800;color:#334155;line-height:1.35;text-align:right}
 .od-cg i{display:block;text-align:right;font-style:normal;font-size:11px;font-weight:800;line-height:1.3} .od-cg .xo{color:#64748b} .od-cg .xp{color:#b45309}
 .od-t tr.xoth td{color:#64748b;background:#f8fafc} .od-t tr.xall td{background:#eef2ff!important}
+.od-t tr.xexc td{color:#7c3aed;background:#faf5ff}
+.od-cg .xc.xe span,.od-cg .xc.xe b{color:#6d28d9} .od-cg ul.pp li b small{font-size:10px;color:#dc2626;font-weight:800}
 .od-t tr.xpc td{color:#b45309;background:#fffbeb} .od-t tr.xpc td:first-child{font-weight:800}
 .od-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px;font-size:12px;color:var(--sub)}
 .od-top label.od-fut{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:var(--panel,#fff);font-weight:800;color:var(--txt,#0f172a);cursor:pointer;user-select:none;white-space:nowrap}
@@ -5889,12 +5892,22 @@ window.ODR = (function(){
     const ctT = (() => { const at = F ? F.at : data.at; if (!at) return ""; const m = Math.floor((now - at) / 60000); return `<small class="at${m >= 3 ? " old" : ""}" title="${src === "rodeo" ? "全体の数は Rodeo（30秒ごと）、フロアの数は Rodeo の明細（2分ごと）" : "C4"}">${src === "rodeo" ? "Rodeo" : "C4"} ${hm(at)}</small>`; })();
     return `<div class="ct" style="${single ? `background:hsl(${floorHue(curFloor)},55%,42%)` : ""}">CPT<small>${single ? esc(curFloor) + "／全体" : "全体"}</small>${ctT}</div>`
       + (pas ? card(pas) : "")
+      + (() => { // 対象外（FRACS・Test）：CPT の数には入れず、ここに別に出す（押しても強調はしない）
+          try { const XT = cptExtra(L), sa = a => a.reduce((q, v) => q + v, 0), ip = L.indexOf(pas), t = sa(XT.excT); if (!t) return "";
+            const tip = "対象外（FRACS・Test）。Passed や CPT の数には入れていません\n" + Object.keys(XT.exc).sort((a, b) => sa(XT.exc[b]) - sa(XT.exc[a])).map(pp => `${pp}：${nf(sa(XT.exc[pp]))}${ip >= 0 && XT.exc[pp][ip] ? `（Passed ${nf(XT.exc[pp][ip])}）` : ""}`).join("\n");
+            return `<div class="cc xex" title="${esc(tip)}"><span class="l">対象外</span><span class="v"><b>${nf(t)}</b>${ip >= 0 && XT.excT[ip] ? `<small>Passed ${nf(XT.excT[ip])}</small>` : ""}</span></div>`; } catch (e) { return ""; } })()
       + `<div class="tl"><div class="nowl" style="left:${NOWX}px"><span>${hm(now)}</span></div>${tl}</div>`;
   }
   // 時間とともに流れるように、30秒ごとに帯だけ描き直す
   setInterval(() => { try { const e = document.getElementById("odCpt"); if (e && data && odShow()) e.innerHTML = stripHtml(true); const m = document.getElementById("odCptM"); if (m) m.innerHTML = stripHtml(); } catch (e) {} }, 30000);
-  function allRows(){ if (!data || !data.floors) return []; return FLOORS.flatMap(f => (data.floors[f] && data.floors[f].rows) || []); }
-  const rowsOf = f => (data && data.floors && data.floors[f] && data.floors[f].rows) || [];
+  /* オーダーに数えない Process Path（FRACS・Test）：CPT の数（Passed など）・フロアの数には入れず、「対象外」として別に出す */
+  const EXC_PP = /fracs|test/i;
+  const ppI = () => { const h = (data && data.header) || []; const i = h.findIndex(x => /process\s*path/i.test(x)); return i < 0 ? 0 : i; };
+  const isExc = r => EXC_PP.test(String((r || [])[ppI()] || ""));
+  const rawRowsOf = f => (data && data.floors && data.floors[f] && data.floors[f].rows) || [];
+  function allRows(){ if (!data || !data.floors) return []; return FLOORS.flatMap(f => rawRowsOf(f).filter(r => !isExc(r))); }
+  const rowsOf = f => rawRowsOf(f).filter(r => !isExc(r));
+  const excRows = () => (data && data.floors ? FLOORS.flatMap(f => rawRowsOf(f).filter(isExc)) : []);
 
   // Pick Area（p2-R… など）からゾーン名を拾う。配置のPickゾーン（R・Q・N…）にあるものだけ
   //  盤面にゾーン枠がない文字（P など）もロケとして数える
@@ -5994,7 +6007,9 @@ window.ODR = (function(){
     const hit = /passed/i.test(x.h) ? F.flow.filter(f => !f.t || (f.t < now && !named.some(t => mk(t) === mk(f.t))))
       : /future/i.test(x.h) ? F.flow.filter(f => f.t && f.t >= now && mk(f.t) > mk(last))
       : F.flow.filter(f => f.t && x.t && mk(f.t) === mk(x.t));
-    return hit.reduce((s, f) => s + (Number(f.np) || 0), 0);
+    // 対象外（FRACS・Test）の分は引く
+    let ex = 0; try { const L = cpts(), k = L.findIndex(c => c.i === x.i && c.h === x.h); if (k >= 0) ex = cptExtra(L).excT[k] || 0; } catch (e) {}
+    return Math.max(0, hit.reduce((s, f) => s + (Number(f.np) || 0), 0) - ex);
   }
   function pickSrc(){
     const fresh = rdd && rdd.at && (Date.now() - rdd.at) / 60000 <= RODEO_OK_MIN;
@@ -6095,10 +6110,15 @@ window.ODR = (function(){
     const now = Date.now(), mkm = t => Math.floor((t || 0) / 60000);
     const namedTs = L.filter(c => c.t && !/passed|future/i.test(c.h)).map(c => c.t), lastT = namedTs.length ? Math.max(...namedTs) : 0;
     const hit = (t, x) => /passed/i.test(x.h || "") ? (!t || (t < now && !namedTs.some(n => mkm(n) === mkm(t)))) : /future/i.test(x.h || "") ? !!t && mkm(t) > mkm(lastT) : !!t && !!x.t && mkm(t) === mkm(x.t);
-    const O0 = (src === "rodeo" && data && data.others) || [], O = Array.isArray(O0) ? O0 : Object.values(O0), CF = curFlow(), F0 = (CF && CF.flow) || [], F = (Array.isArray(F0) ? F0 : Object.values(F0)).filter(Boolean);
-    const oth = {}; O.forEach(o => { o = Array.isArray(o) ? o : Object.values(o || {}); const pp = String(o[3] || "(未設定)"); oth[pp] = oth[pp] || L.map(() => 0); L.forEach((x, k) => { if (hit(Number(o[0]) || 0, x)) oth[pp][k] += Number(o[2]) || 0; }); });
+    const O0 = (src === "rodeo" && data && data.others) || [], O = (Array.isArray(O0) ? O0 : Object.values(O0)).map(o => Array.isArray(o) ? o : Object.values(o || {}));
+    const CF = curFlow(), F0 = (CF && CF.flow) || [], F = (Array.isArray(F0) ? F0 : Object.values(F0)).filter(Boolean);
+    // oth：2F〜6F 以外のロケ（オーダーに数える分）／exc：対象外（FRACS・Test。2F〜6F の行と、それ以外のロケの両方）。どちらも Process Path ごと
+    const oth = {}, exc = {}, add = (m, pp, k, q) => { m[pp] = m[pp] || L.map(() => 0); m[pp][k] += q; };
+    O.forEach(o => { const pp = String(o[3] || "(未設定)"), q = Number(o[2]) || 0; L.forEach((x, k) => { if (hit(Number(o[0]) || 0, x)) add(EXC_PP.test(pp) ? exc : oth, pp, k, q); }); });
+    const ip = ppI(); excRows().forEach(r => { const pp = String(r[ip] || "(未設定)"); L.forEach((x, k) => { const q = num(r[x.i]); if (q) add(exc, pp, k, q); }); });
+    const tot = m => L.map((x, k) => Object.values(m).reduce((s, a) => s + a[k], 0));
     const fsum = key => L.map(x => F.filter(f => hit(Number(f.t) || 0, x)).reduce((s, f) => s + (Number(f[key]) || 0), 0));
-    return { oth, othT: L.map((x, k) => Object.values(oth).reduce((s, a) => s + a[k], 0)), pc: fsum("rtp"), rdy: fsum("rdy"), hasPc: F.some(f => f.rtp != null), hasRdy: F.some(f => f.rdy != null) };
+    return { oth, othT: tot(oth), exc, excT: tot(exc), pc: fsum("rtp"), rdy: fsum("rdy"), hasPc: F.some(f => f.rtp != null), hasRdy: F.some(f => f.rdy != null) };
   }
   function paintModal(){
     const body = document.getElementById("orderBody");
@@ -6129,21 +6149,21 @@ window.ODR = (function(){
     { const L = cpts(), c = cols(), all = allRows(), air = all.filter(r => /_air/i.test(String(r[c.iPA] || "")));
       if (L.length){
         const XT = cptExtra(L);
-        // 大きい数字は Rodeo と同じ全体（2F〜6F ＋ それ以外のロケ）。下に Process Path ごとの内訳（多い順）
-        const ppOf = (x, k) => { const m = {}; all.forEach(r => { const q = num(r[x.i]); if (q){ const pp = String(r[c.iPP] || "(未設定)"); m[pp] = (m[pp] || 0) + q; } });
-          Object.keys(XT.oth).forEach(pp => { const q = XT.oth[pp][k]; if (q) m[pp] = (m[pp] || 0) + q; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
-        const cell = x => { const k = L.indexOf(x), ot = XT.othT[k] || 0, v = cptSum(all, x.i) + ot, a = cptSum(air, x.i), pps = ppOf(x, k);
+        // 大きい数字は、2F〜6F ＋ それ以外のロケ（対象外の FRACS・Test は除く）
+        const cell = x => { const k = L.indexOf(x), ot = XT.othT[k] || 0, v = cptSum(all, x.i) + ot, a = cptSum(air, x.i);
           const cl = (x.passed && v ? "lt" : x.next ? "nx" : "") + (v ? "" : " z") + (x.inShift ? "" : " ot");
           return `<div class="${cl}"><span>${esc(x.label)}</span><small>${x.next ? esc(leftTxt(x)) : "&nbsp;"}</small><b>${nf(v)}</b><em>Air ${nf(a)}</em>`
-            + (pps.length > 1 || (pps.length && ot) ? `<ul class="pp">${pps.slice(0, 5).map(([pp, q]) => `<li><span>${esc(pp)}</span><b>${nf(q)}</b></li>`).join("")}${pps.length > 5 ? `<li><span>ほか ${pps.length - 5}</span><b>${nf(pps.slice(5).reduce((s, e) => s + e[1], 0))}</b></li>` : ""}</ul>` : "")
             + (ot ? `<i class="xo" title="2F〜6F 以外のロケの分（上の数に含む）">うち 2F〜6F 以外 ${nf(ot)}</i>` : "")
             + (XT.pc[k] || XT.rdy[k] ? `<i class="xp">${XT.pc[k] ? `PC ${nf(XT.pc[k])}` : ""}${XT.pc[k] && XT.rdy[k] ? "・" : ""}${XT.rdy[k] ? `RTP ${nf(XT.rdy[k])}` : ""}</i>` : "") + `</div>`; };
         const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
         // 別の枠：2F〜6F 以外（Process Path ごと）・PredictedCharge・ReadyToPick。大きい数字は全部の CPT の合計、下に Passed の分
         const sumA = a => a.reduce((s, v) => s + v, 0), iP = L.findIndex(x => /passed/i.test(x.h || ""));
         const xcard = (cls, ttl, arr, tip) => `<div class="xc ${cls}" title="${esc(tip)}"><span>${esc(ttl)}</span><small>${iP >= 0 && arr[iP] ? `Passed ${nf(arr[iP])}` : "&nbsp;"}</small><b>${nf(sumA(arr))}</b><em>全CPT</em></div>`;
-        const ppk = Object.keys(XT.oth).sort((a, b) => sumA(XT.oth[b]) - sumA(XT.oth[a]));
-        const xs = ppk.map(pp => xcard("xo", "ほか：" + pp, XT.oth[pp], "2F〜6F 以外のロケ（P-9 など）の残り。フロアの数には入っていません"))
+        // 対象外（FRACS・Test）：Process Path ごとの内訳つきの1枚。CPT の数には入れない
+        const epk = Object.keys(XT.exc).sort((a, b) => sumA(XT.exc[b]) - sumA(XT.exc[a]));
+        const excCard = epk.length ? `<div class="xc xe" title="FRACS・Test の Process Path。Passed や CPT の数には入れていません"><span>対象外（FRACS・Test）</span><small>${iP >= 0 && XT.excT[iP] ? `Passed ${nf(XT.excT[iP])}` : "&nbsp;"}</small><b>${nf(sumA(XT.excT))}</b><em>全CPT</em>`
+          + `<ul class="pp">${epk.map(pp => `<li><span>${esc(pp)}</span><b>${iP >= 0 && XT.exc[pp][iP] ? `<small>P ${nf(XT.exc[pp][iP])}／</small>` : ""}${nf(sumA(XT.exc[pp]))}</b></li>`).join("")}</ul></div>` : "";
+        const xs = (excCard ? [excCard] : [])
           .concat(XT.hasPc ? [xcard("xp", "PredictedCharge", XT.pc, "Rodeo の PredictedCharge の行。オーダーの数には入っていません")] : [])
           .concat(XT.hasRdy ? [xcard("xr", "ReadyToPick", XT.rdy, "Rodeo の ReadyToPick の行。オーダーの数には入っていません")] : [`<div class="xc xr" title="Rodeo の送信スクリプトを sheetsync-45 以降にすると出ます"><span>ReadyToPick</span><small>&nbsp;</small><b>—</b><em>sheetsync-45〜</em></div>`]);
         h += `<div class="od-cgh">シフト内 ${esc(shiftCutTxt())}${Lout.length ? `<span>点線＝シフト外</span>` : ""}</div><div class="od-cg">${Lin.map(cell).join("")}${Lout.map(cell).join("")}${xs.join("")}</div>`;
@@ -6159,14 +6179,17 @@ window.ODR = (function(){
         const ppk = Object.keys(XT.oth).sort((a, b) => sumA(XT.oth[b]) - sumA(XT.oth[a]));
         if (ppk.length){
           ppk.forEach(pp => { h += `<tr class="xoth"><td title="2F〜6F 以外のロケ">ほか：${esc(pp)}</td>${XT.oth[pp].map(v => `<td>${v ? nf(v) : ""}</td>`).join("")}<td>${nf(sumA(XT.oth[pp]))}</td></tr>`; });
-          h += `<tr class="tot xall"><td>全体（Rodeo）</td>${L.map((c, k) => `<td>${nf(cptSum(all, c.i) + XT.othT[k])}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0) + sumA(XT.othT))}</td></tr>`;
+          h += `<tr class="tot xall"><td>全体</td>${L.map((c, k) => `<td>${nf(cptSum(all, c.i) + XT.othT[k])}</td>`).join("")}<td>${nf(L.reduce((s, c) => s + cptSum(all, c.i), 0) + sumA(XT.othT))}</td></tr>`;
         }
+        // 対象外（FRACS・Test）：上の数には入れない
+        Object.keys(XT.exc).sort((a, b) => sumA(XT.exc[b]) - sumA(XT.exc[a])).forEach(pp => { h += `<tr class="xexc"><td title="対象外（FRACS・Test）。上の数には入っていません">対象外：${esc(pp)}</td>${XT.exc[pp].map(v => `<td>${v ? nf(v) : ""}</td>`).join("")}<td>${nf(sumA(XT.exc[pp]))}</td></tr>`; });
         // PredictedCharge・ReadyToPick（Rodeo の Planned・Picking の行。上の数には入らない）
         if (XT.hasPc) h += `<tr class="xpc"><td title="Rodeo の PredictedCharge（まだ確定していない予測）">PredictedCharge</td>${XT.pc.map(v => `<td>${v ? nf(v) : ""}</td>`).join("")}<td>${nf(sumA(XT.pc))}</td></tr>`;
         h += `<tr class="xpc"><td title="Rodeo の ReadyToPick">ReadyToPick</td>${XT.hasRdy ? XT.rdy.map(v => `<td>${v ? nf(v) : ""}</td>`).join("") + `<td>${nf(sumA(XT.rdy))}</td>` : `<td colspan="${L.length + 1}" style="text-align:left;color:#94a3b8">Rodeo の送信スクリプトを sheetsync-45 以降にすると出ます</td>`}</tr>`;
         h += `</tbody></table>
           <div class="od-note">・Passed（CPTを過ぎた分）が残っているところは赤、次のCPTはオレンジで表示します。数字を押すと、誰に付与されているか・どのコンテナかを表示します（Picking Console 連携）。<br>
-          ・「ほか」は 2F〜6F 以外のロケ（P-9 など）の残りを Process Path 別に出したもので、フロアの数には入れていません。「全体（Rodeo）」が Rodeo の PickingNotYetPicked と同じ数です。<br>
+          ・「ほか」は 2F〜6F 以外のロケ（P-9 など）の残りを Process Path 別に出したもので、フロアの数には入れていません。「全体」はフロア＋ほか（上のカードの数と同じ）です。<br>
+          ・「対象外」は FRACS・Test の Process Path です。オーダーとしては数えず（Passed・CPT・フロアの数に入れない）、ここと上の「対象外」の枠にだけ出します。Rodeo の PickingNotYetPicked ＝ 全体 ＋ 対象外 です。<br>
           ・PredictedCharge・ReadyToPick は Rodeo のその行の数で、オーダーの数には入れていません。</div></div>`;
       }
     }
