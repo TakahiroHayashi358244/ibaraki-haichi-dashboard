@@ -4136,10 +4136,17 @@ function X_fitArea(a){
   if (matchMedia("(max-width:980px)").matches) return;
   a.classList.remove("t1", "t2", "scrolls");
   const b = a.querySelector(".x-boxes"), em = a.querySelector(".x-emps");
-  const shrink = () => { if (b.scrollHeight > b.clientHeight + 1) a.classList.add("t1"); if (b.scrollHeight > b.clientHeight + 1){ a.classList.remove("t1"); a.classList.add("t2"); } };
-  if (em){ em.style.display = "none"; em.previousElementSibling.style.display = "none"; shrink(); em.style.display = ""; em.previousElementSibling.style.display = ""; if (b.scrollHeight > b.clientHeight + 1) a.classList.add("scrolls"); return; }
+  const shrink = () => { if (X_over(b)) a.classList.add("t1"); if (X_over(b)){ a.classList.remove("t1"); a.classList.add("t2"); } };
+  if (em){ em.style.display = "none"; em.previousElementSibling.style.display = "none"; shrink(); em.style.display = ""; em.previousElementSibling.style.display = ""; if (X_over(b)) a.classList.add("scrolls"); return; }
   shrink();
-  if (b.scrollHeight > b.clientHeight + 1) a.classList.add("scrolls");   // 一番小さくしても入らない（拡大したとき等）→ その枠だけスクロール
+  if (X_over(b)) a.classList.add("scrolls");   // 一番小さくしても入らない（拡大したとき等）→ その枠だけスクロール
+}
+// はみ出しているか：中身の一番下が枠の下からはみ出しているときだけ（影や丸めの数ピクセルは数えない）
+function X_over(b){
+  if (b.scrollHeight <= b.clientHeight + 1) return false;
+  const bot = b.getBoundingClientRect().bottom; let m = 0;
+  [...b.children].forEach(c => { if (c.offsetParent !== null) m = Math.max(m, c.getBoundingClientRect().bottom); });
+  return m > bot + 3;
 }
 function X_fit(){
   const sc = document.getElementById("scroll"); if (sc) sc.classList.remove("k1", "k2");
@@ -4148,6 +4155,8 @@ function X_fit(){
   // いちばん小さくした枠の大きさを、全部のコマにそろえる
   const lv = as.some(a => a.classList.contains("t2")) ? 2 : as.some(a => a.classList.contains("t1")) ? 1 : 0;
   if (lv) sc.classList.add("k" + lv);
+  // 全部のコマをそろえたあと、もう入る枠はスクロールをやめる
+  as.forEach(a => { const b = a.querySelector(".x-boxes"); if (a.classList.contains("scrolls") && b && !a.querySelector(".x-emps") && !X_over(b)) a.classList.remove("scrolls"); });
 }
 addEventListener("resize", () => { const m = document.querySelector("#scroll .x-main"); if (m){ X_sizeMain(m); X_fit(); } });
 
