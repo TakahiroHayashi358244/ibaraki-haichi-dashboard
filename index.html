@@ -5525,6 +5525,9 @@ header.hc6 .zoom-ctrl{display:none}
 .od-cg .z b{color:#94a3b8}
 .od-cg .xc small{color:#64748b} .od-cg .xc em.ps{color:#dc2626} .od-cg .xc em.ps.z{color:#94a3b8}
 .od-cg .xc.xp b,.od-cg .xc.xp span{color:#b45309} .od-cg .xc.xr b,.od-cg .xc.xr span{color:#0f766e}
+.od-cg ul.pd{list-style:none;margin:5px 0 0;padding:4px 0 0;border-top:1px dashed #fca5a5}
+.od-cg ul.pd li{display:flex;justify-content:space-between;gap:6px;font-size:11px;line-height:1.35} .od-cg ul.pd li span{font-size:11px;font-weight:700;color:#b91c1c}
+.od-cg ul.pd li b{font-size:11.5px;font-weight:800;color:#b91c1c;line-height:1.35}
 .od-cg ul.pp{list-style:none;margin:5px 0 0;padding:4px 0 0;border-top:1px dashed #e2e8f0}
 .od-cg ul.pp li{display:flex;justify-content:space-between;gap:6px;font-size:11px;line-height:1.35} .od-cg ul.pp li span{font-size:11px;font-weight:700;color:#64748b;overflow:hidden;text-overflow:ellipsis}
 .od-cg ul.pp li b{font-size:11.5px;font-weight:800;color:#334155;line-height:1.35;text-align:right}
@@ -5895,7 +5898,7 @@ window.ODR = (function(){
       + (() => { // 対象外（FRACS・Test）：CPT の数には入れず、Process Path ごとに横に並べて出す（数量のあとに Passed）
           try { const XT = cptExtra(L), sa = a => a.reduce((q, v) => q + v, 0), ip = L.indexOf(pas);
             return Object.keys(XT.exc).sort((a, b) => sa(XT.exc[b]) - sa(XT.exc[a])).map(pp => { const t = sa(XT.exc[pp]), p = ip >= 0 ? XT.exc[pp][ip] : 0;
-              return `<div class="cc xex" title="${esc("対象外（FRACS・Test）：" + pp + "\nPassed や CPT の数には入れていません")}"><span class="l">${esc(pp)}</span><span class="v"><b>${nf(t)}</b><small class="${p ? "p" : ""}">Passed ${nf(p)}</small></span></div>`; }).join(""); } catch (e) { return ""; } })()
+              return `<div class="cc xex" title="${esc("対象外（FRACS・Test）：" + pp + "\nPassed や CPT の数には入れていません" + pdTip(passedBy(q => q === pp)))}"><span class="l">${esc(pp)}</span><span class="v"><b>${nf(t)}</b><small class="${p ? "p" : ""}">Passed ${nf(p)}</small></span></div>`; }).join(""); } catch (e) { return ""; } })()
       + `<div class="tl"><div class="nowl" style="left:${NOWX}px"><span>${hm(now)}</span></div>${tl}</div>`;
   }
   // 時間とともに流れるように、30秒ごとに帯だけ描き直す
@@ -5956,7 +5959,8 @@ window.ODR = (function(){
     if (!v || !v.floors) return null;
     const o = {ok: true, at: v.at || null, rt: v.rt || null, header: Array.isArray(v.header) ? v.header : Object.values(v.header || {}), floors: {}, sender: v.sender || null,
       flow: v.flow ? (Array.isArray(v.flow) ? v.flow : Object.values(v.flow)) : null, totes: v.totes ? (Array.isArray(v.totes) ? v.totes : Object.values(v.totes)) : null,
-      others: v.others ? (Array.isArray(v.others) ? v.others : Object.values(v.others)).map(x => Array.isArray(x) ? x : Object.values(x)) : null};
+      others: v.others ? (Array.isArray(v.others) ? v.others : Object.values(v.others)).map(x => Array.isArray(x) ? x : Object.values(x)) : null,
+      passed: v.passed ? (Array.isArray(v.passed) ? v.passed : Object.values(v.passed)).map(x => Array.isArray(x) ? x : Object.values(x)) : null};
     FLOORS.forEach(f => { const x = v.floors[f] || {}; o.floors[f] = {at: x.at || v.at || null, rows: asRows(x.rows)}; });
     return o;
   }
@@ -6050,7 +6054,7 @@ window.ODR = (function(){
       d.src = "rodeo"; rdd = d;
       if (pickSrc()) paintAll();
     }, 80); };
-    ["at", "rt", "ok", "src", "sender", "header", "floors", "others"].forEach(k => raw().onValue(raw().rRef("rodeoOrder/" + k), snap => {
+    ["at", "rt", "ok", "src", "sender", "header", "floors", "others", "passed"].forEach(k => raw().onValue(raw().rRef("rodeoOrder/" + k), snap => {
       const v = snap.val(); if (v == null) delete roV[k]; else roV[k] = v; roApply();
     }));
     const roFlowCheck = async () => {
@@ -6120,6 +6124,15 @@ window.ODR = (function(){
     const fsum = key => L.map(x => F.filter(f => hit(Number(f.t) || 0, x)).reduce((s, f) => s + (Number(f[key]) || 0), 0));
     return { oth, othT: tot(oth), exc, excT: tot(exc), pc: fsum("rtp"), rdy: fsum("rdy"), hasPc: F.some(f => f.rtp != null), hasRdy: F.some(f => f.rdy != null) };
   }
+  /* Passed の内訳（いつの CPT の残りか）：Rodeo の送信スクリプト sheetsync-46〜 が rodeoOrder.passed［CPT時刻(0=Earlier), フロア, Process Path, 数, Air］で送る。
+     want(pp)＝数える Process Path か。戻り値は [[時刻, 数, Air数], …]（新しい順） */
+  function passedBy(want){
+    const P0 = (src === "rodeo" && data && data.passed) || null; if (!P0) return null;
+    const m = {}; (Array.isArray(P0) ? P0 : Object.values(P0)).forEach(p => { p = Array.isArray(p) ? p : Object.values(p || {}); if (!want(String(p[2] || ""))) return; const t = Number(p[0]) || 0, e = m[t] || (m[t] = [t, 0, 0]); e[1] += Number(p[3]) || 0; if (Number(p[4])) e[2] += Number(p[3]) || 0; });
+    return Object.values(m).filter(e => e[1]).sort((a, b) => (b[0] || 0) - (a[0] || 0));
+  }
+  const pdLbl = t => { if (!t) return "Earlier"; const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${pad(d.getMinutes())}`; };
+  const pdTip = L => L ? "\n\nいつの CPT の残りか：\n" + L.map(e => `${pdLbl(e[0])}：${nf(e[1])}${e[2] ? `（Air ${nf(e[2])}）` : ""}`).join("\n") : "";
   function paintModal(){
     const body = document.getElementById("orderBody");
     if (!body || !document.getElementById("orderModal").classList.contains("open")) return;
@@ -6152,7 +6165,9 @@ window.ODR = (function(){
         // 大きい数字は、2F〜6F ＋ それ以外のロケ（対象外の FRACS・Test は除く）
         const cell = x => { const k = L.indexOf(x), ot = XT.othT[k] || 0, v = cptSum(all, x.i) + ot, a = cptSum(air, x.i);
           const cl = (x.passed && v ? "lt" : x.next ? "nx" : "") + (v ? "" : " z") + (x.inShift ? "" : " ot");
+          const PD = /passed/i.test(x.h || "") ? passedBy(pp => !EXC_PP.test(pp)) : null;
           return `<div class="${cl}"><span>${esc(x.label)}</span><small>${x.next ? esc(leftTxt(x)) : "&nbsp;"}</small><b>${nf(v)}</b><em>Air ${nf(a)}</em>`
+            + (PD && PD.length ? `<ul class="pd" title="${esc("いつの CPT の残りか" + pdTip(PD))}">${PD.slice(0, 6).map(e => `<li><span>${pdLbl(e[0])}</span><b>${nf(e[1])}</b></li>`).join("")}${PD.length > 6 ? `<li><span>ほか ${PD.length - 6}</span><b>${nf(PD.slice(6).reduce((q, e) => q + e[1], 0))}</b></li>` : ""}</ul>` : "")
             + (ot ? `<i class="xo" title="2F〜6F 以外のロケの分（上の数に含む）">うち 2F〜6F 以外 ${nf(ot)}</i>` : "")
             + (XT.pc[k] || XT.rdy[k] ? `<i class="xp">${XT.pc[k] ? `PC ${nf(XT.pc[k])}` : ""}${XT.pc[k] && XT.rdy[k] ? "・" : ""}${XT.rdy[k] ? `RTP ${nf(XT.rdy[k])}` : ""}</i>` : "") + `</div>`; };
         const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
@@ -6162,7 +6177,7 @@ window.ODR = (function(){
         const xcard = (cls, ttl, arr, tip) => `<div class="xc ${cls}" title="${esc(tip)}"><span>${esc(ttl)}</span><small>全CPT</small><b>${nf(sumA(arr))}</b><em class="ps${iP >= 0 && arr[iP] ? "" : " z"}">Passed ${nf(iP >= 0 ? arr[iP] : 0)}</em></div>`;
         // 対象外（FRACS・Test）：Process Path ごとの内訳つきの1枚。CPT の数には入れない
         const epk = Object.keys(XT.exc).sort((a, b) => sumA(XT.exc[b]) - sumA(XT.exc[a]));
-        const excCards = epk.map(pp => xcard("xe", pp, XT.exc[pp], "対象外（FRACS・Test）。Passed や CPT の数には入れていません"));
+        const excCards = epk.map(pp => xcard("xe", pp, XT.exc[pp], "対象外（FRACS・Test）。Passed や CPT の数には入れていません" + pdTip(passedBy(q => q === pp))));
         const xs = excCards
           .concat(XT.hasPc ? [xcard("xp", "PredictedCharge", XT.pc, "Rodeo の PredictedCharge の行。オーダーの数には入っていません")] : [])
           .concat(XT.hasRdy ? [xcard("xr", "ReadyToPick", XT.rdy, "Rodeo の ReadyToPick の行。オーダーの数には入っていません")] : [`<div class="xc xr" title="Rodeo の送信スクリプトを sheetsync-45 以降にすると出ます"><span>ReadyToPick</span><small>全CPT</small><b>—</b><em class="ps z">sheetsync-45〜</em></div>`]);
