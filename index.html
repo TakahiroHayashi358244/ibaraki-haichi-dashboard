@@ -3639,6 +3639,8 @@ render();
 #scroll.x-root{padding:8px;margin:8px 10px 0;border-radius:14px}
 /* 全フロアの表示では、フロア全体の囲い（色の地・左の太い線・縁の線）もなくす */
 #scroll.x-root{background:transparent!important;border-left:none!important;box-shadow:none!important}
+/* 全フロアの表示では、ページの背景を白に（フロアの色を敷かない） */
+body.multi-mode{background:#fff!important}
 .x-main{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:10px;min-height:0;font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;color:#1d2330;
   --x-panel:#fff;--x-panel2:#f8f7fc;--x-line:#e0dcea;--x-sub:#666d7c;--x-faint:#9aa0ad;--x-acc:#5b3fd0;--x-acc-soft:#ece7fb;
   --x-out:#e8820c;--x-out-bg:#fff7ef;--x-out-bd:#f4d2ac;--x-in:#0f9d8f;--x-in-bg:#effaf8;--x-in-bd:#b5e2db;
