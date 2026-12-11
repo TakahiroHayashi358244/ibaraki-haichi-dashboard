@@ -5524,6 +5524,9 @@ header.hc6 .zoom-ctrl{display:none}
 .od-cg .z b{color:#94a3b8}
 .od-cg .xc em{color:#64748b} .od-cg .xc small{color:#dc2626}
 .od-cg .xc.xp b,.od-cg .xc.xp span{color:#b45309} .od-cg .xc.xr b,.od-cg .xc.xr span{color:#0f766e}
+.od-cg ul.pp{list-style:none;margin:5px 0 0;padding:4px 0 0;border-top:1px dashed #e2e8f0}
+.od-cg ul.pp li{display:flex;justify-content:space-between;gap:6px;font-size:11px;line-height:1.35} .od-cg ul.pp li span{font-size:11px;font-weight:700;color:#64748b;overflow:hidden;text-overflow:ellipsis}
+.od-cg ul.pp li b{font-size:11.5px;font-weight:800;color:#334155;line-height:1.35;text-align:right}
 .od-cg i{display:block;text-align:right;font-style:normal;font-size:11px;font-weight:800;line-height:1.3} .od-cg .xo{color:#64748b} .od-cg .xp{color:#b45309}
 .od-t tr.xoth td{color:#64748b;background:#f8fafc} .od-t tr.xall td{background:#eef2ff!important}
 .od-t tr.xpc td{color:#b45309;background:#fffbeb} .od-t tr.xpc td:first-child{font-weight:800}
@@ -6126,10 +6129,14 @@ window.ODR = (function(){
     { const L = cpts(), c = cols(), all = allRows(), air = all.filter(r => /_air/i.test(String(r[c.iPA] || "")));
       if (L.length){
         const XT = cptExtra(L);
-        const cell = x => { const v = cptSum(all, x.i), a = cptSum(air, x.i), k = L.indexOf(x), ot = XT.othT[k] || 0;
+        // 大きい数字は Rodeo と同じ全体（2F〜6F ＋ それ以外のロケ）。下に Process Path ごとの内訳（多い順）
+        const ppOf = (x, k) => { const m = {}; all.forEach(r => { const q = num(r[x.i]); if (q){ const pp = String(r[c.iPP] || "(未設定)"); m[pp] = (m[pp] || 0) + q; } });
+          Object.keys(XT.oth).forEach(pp => { const q = XT.oth[pp][k]; if (q) m[pp] = (m[pp] || 0) + q; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+        const cell = x => { const k = L.indexOf(x), ot = XT.othT[k] || 0, v = cptSum(all, x.i) + ot, a = cptSum(air, x.i), pps = ppOf(x, k);
           const cl = (x.passed && v ? "lt" : x.next ? "nx" : "") + (v ? "" : " z") + (x.inShift ? "" : " ot");
           return `<div class="${cl}"><span>${esc(x.label)}</span><small>${x.next ? esc(leftTxt(x)) : "&nbsp;"}</small><b>${nf(v)}</b><em>Air ${nf(a)}</em>`
-            + (ot ? `<i class="xo" title="2F〜6F 以外のロケ（Process Path 別は下の表）">ほか ${nf(ot)}</i>` : "")
+            + (pps.length > 1 || (pps.length && ot) ? `<ul class="pp">${pps.slice(0, 5).map(([pp, q]) => `<li><span>${esc(pp)}</span><b>${nf(q)}</b></li>`).join("")}${pps.length > 5 ? `<li><span>ほか ${pps.length - 5}</span><b>${nf(pps.slice(5).reduce((s, e) => s + e[1], 0))}</b></li>` : ""}</ul>` : "")
+            + (ot ? `<i class="xo" title="2F〜6F 以外のロケの分（上の数に含む）">うち 2F〜6F 以外 ${nf(ot)}</i>` : "")
             + (XT.pc[k] || XT.rdy[k] ? `<i class="xp">${XT.pc[k] ? `PC ${nf(XT.pc[k])}` : ""}${XT.pc[k] && XT.rdy[k] ? "・" : ""}${XT.rdy[k] ? `RTP ${nf(XT.rdy[k])}` : ""}</i>` : "") + `</div>`; };
         const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
         // 別の枠：2F〜6F 以外（Process Path ごと）・PredictedCharge・ReadyToPick。大きい数字は全部の CPT の合計、下に Passed の分
