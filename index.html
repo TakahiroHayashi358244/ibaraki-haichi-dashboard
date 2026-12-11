@@ -3654,6 +3654,20 @@ body.multi-mode{background:#fff!important}
 #scroll.x-root{padding-top:16px}
 .x-flh span{padding:0 7px} .x-flh .OUT{color:var(--x-out)} .x-flh .IN{color:var(--x-in)} .x-flh .ICQA{color:var(--x-qa)} .x-flh .other{color:var(--x-oth)}
 .x-ah:not(:has(.n:not(:empty))):not(:has(.tp)){display:none}
+/* 各区分の枠の右上の「＋」と、＋で大きく開いた枠 */
+.x-floors .x-area{position:relative}
+.x-plus{position:absolute;top:3px;right:4px;z-index:2;width:20px;height:20px;border-radius:50%;border:1px solid var(--x-line);background:#fff;color:#475569;font:inherit;font-size:14px;font-weight:800;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.x-plus:hover{background:#5b3fd0;border-color:#5b3fd0;color:#fff}
+.x-bigbg{position:fixed;inset:0;z-index:900;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;padding:24px}
+.x-bigbg .x-big{width:min(1100px,96vw);max-height:88vh;overflow:auto;display:block;border-radius:12px;padding:10px 12px 14px;box-shadow:0 20px 50px rgba(15,23,42,.35)}
+.x-bigh{display:flex;align-items:center;gap:10px;margin-bottom:8px;position:sticky;top:-10px;padding:4px 0;background:inherit;z-index:1}
+.x-bigh b{font-size:16px} .x-bigh span{font-size:12px;color:var(--x-sub)}
+.x-bigx{margin-left:auto;width:30px;height:30px;border-radius:50%;border:1px solid var(--x-line);background:#fff;font-size:18px;cursor:pointer}
+.x-biggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.x-big .x-box{max-width:none;min-height:70px;padding:5px 8px 8px} .x-big .x-box.empty{border-style:dashed;opacity:1}
+.x-big .x-bh{font-size:12.5px} .x-big .x-chips{gap:5px;margin-top:4px;flex-wrap:wrap;display:flex}
+.x-big .x-c{height:28px;font-size:13.5px} .x-big .x-c .co{width:22px;height:26px;font-size:12px}
+.x-big .x-none{font-size:11px;color:var(--x-faint)}
 /* 全フロアの表示（広い画面）では、各枠の上の人数・時間・UPH・TP の行も出さず、そのぶんコマに場所を回す（枠の中でスクロールしないように） */
 @media (min-width:981px){ .x-floors .x-area .x-ah{display:none!important} .x-floors .x-area{padding-top:5px} }
 .x-fl{display:grid;grid-template-columns:54px minmax(0,1fr) minmax(0,1.5fr) minmax(0,.62fr) minmax(0,.78fr);gap:6px;background:var(--x-panel);border:1px solid var(--x-line);border-radius:12px;padding:6px;min-height:0}
@@ -4022,6 +4036,27 @@ updateSelectionUI = function(){ X_oldUSU(); document.querySelectorAll(".x-c[data
 
 /* ---------- 共通の部品 ---------- */
 function X_el(tag, cls, html){ const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+/* 「＋」で大きく開いた枠：そのフロア・区分の工程を空き工程も含めて全部並べ、名前つきの大きいコマで出す。
+   ここでコマを空き工程へドラッグすれば移せる（ほかの枠と同じ動き）。×・枠の外・Esc で閉じる */
+let X_big = null;
+function X_bigPanel(main, work){
+  const { f, g } = X_big, inG = work.filter(p => floorOf(p) === f && X_grp(locOf(p)) === g);
+  const used = X_usedSubs(f, g, inG), empties = (DB.master[g] || []).filter(s => !used.includes(s));
+  const bg = X_el("div", "x-bigbg"); bg.onclick = e => { if (e.target === bg){ X_big = null; render(); } };
+  const pn = X_el("div", "x-big x-area " + g);
+  pn.innerHTML = `<div class="x-bigh"><b>${X_esc(f)} ${X_GL[g]}</b><span>${X_wk(inG).length}名・空き工程 ${empties.length}</span><button type="button" class="x-bigx" title="閉じる">×</button></div>`;
+  pn.querySelector(".x-bigx").onclick = () => { X_big = null; render(); };
+  const grid = X_el("div", "x-biggrid");
+  used.concat(empties).forEach(s => {
+    const loc = g + "|" + s;
+    const ps = inG.filter(p => X_base(locOf(p)) === loc).sort((a, b) => X_zone(locOf(a)).localeCompare(X_zone(locOf(b))) || sortPeople(a, b));
+    const b = X_boxEl("x-box", f, loc, ps, X_label(loc));
+    const cs = X_el("div", "x-chips"); ps.forEach(p => cs.appendChild(X_chip(p, "nm"))); if (!ps.length) cs.innerHTML = '<span class="x-none">ここへドラッグ</span>';
+    b.appendChild(cs); grid.appendChild(b);
+  });
+  pn.appendChild(grid); bg.appendChild(pn); main.appendChild(bg);
+}
+addEventListener("keydown", e => { if (e.key === "Escape" && X_big){ X_big = null; render(); } });
 function X_moreBtn(key, hid){
   const b = X_el("button", "x-more"); b.type = "button"; b.dataset.area = key;
   b.textContent = X_openArea[key] ? "空き工程を閉じる" : "＋空き工程 " + hid;
@@ -4114,16 +4149,17 @@ function renderMulti(root){
       } else {
         const used = X_usedSubs(f, g, inG), empties = (DB.master[g] || []).filter(s => !used.includes(s));
         used.forEach(s => boxes.appendChild(box(g + "|" + s)));
-        if (empties.length){
-          boxes.appendChild(X_moreBtn(key, empties.length));
-          if (X_openArea[key]){ boxes.appendChild(X_el("div", "x-brk")); const em = X_el("div", "x-emps"); empties.forEach(s => em.appendChild(box(g + "|" + s))); boxes.appendChild(em); }
-        }
+        // 右上の「＋」：この枠を大きく開く（空き工程も全部並べ、名前つきの大きいコマで動かせる）
+        const pb = X_el("button", "x-plus", "＋"); pb.type = "button"; pb.title = `${f} ${X_GL[g]} を大きく開く（空き工程${empties.length}も出す）`;
+        pb.onclick = e => { e.stopPropagation(); X_big = { f, g }; render(); };
+        area.appendChild(pb);
       }
       area.appendChild(boxes); row.appendChild(area);
     });
     floors.appendChild(row);
   });
   main.appendChild(floors);
+  if (X_big) X_bigPanel(main, work);
   X_aside(main, "bd");
   X_sizeMain(main);
   X_fit();
@@ -4136,6 +4172,7 @@ function X_fitArea(a){
   if (matchMedia("(max-width:980px)").matches) return;
   a.classList.remove("t1", "t2", "scrolls");
   const b = a.querySelector(".x-boxes"), em = a.querySelector(".x-emps");
+  if (!b) return;
   const shrink = () => { if (X_over(b)) a.classList.add("t1"); if (X_over(b)){ a.classList.remove("t1"); a.classList.add("t2"); } };
   if (em){ em.style.display = "none"; em.previousElementSibling.style.display = "none"; shrink(); em.style.display = ""; em.previousElementSibling.style.display = ""; if (X_over(b)) a.classList.add("scrolls"); return; }
   shrink();
@@ -4151,7 +4188,7 @@ function X_over(b){
 }
 function X_fit(){
   const sc = document.getElementById("scroll"); if (sc) sc.classList.remove("k1", "k2");
-  const as = [...document.querySelectorAll("#scroll .x-area")]; as.forEach(X_fitArea);
+  const as = [...document.querySelectorAll("#scroll .x-area:not(.x-big)")]; as.forEach(X_fitArea);
   if (!sc || matchMedia("(max-width:980px)").matches) return;
   // いちばん小さくした枠の大きさを、全部のコマにそろえる
   const lv = as.some(a => a.classList.contains("t2")) ? 2 : as.some(a => a.classList.contains("t1")) ? 1 : 0;
