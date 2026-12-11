@@ -5511,7 +5511,7 @@ header.hc6 .zoom-ctrl{display:none}
 #orderModal .modal{max-width:min(1500px,96vw)}
 #orderModal.modal-bg{padding:20px 14px}
 /* CPTごとの数のカード（スマホと同じ）：シフト内→シフト外（点線・灰色） */
-.od-cgh{font-size:12px;font-weight:800;color:#0f766e;margin:-8px 0 6px} .od-cgh span{margin-left:10px;color:#94a3b8;font-weight:700}
+.od-cgh{font-size:12px;font-weight:800;color:#0f766e;margin:0 0 6px} .od-cgh span{margin-left:10px;color:#94a3b8;font-weight:700}
 .od-cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:18px}
 .od-cg div{background:#fff;border:1.5px solid var(--line,#e5e7eb);border-radius:10px;padding:7px 10px;min-width:0}
 .od-cg span{display:block;font-size:13px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6105,7 +6105,7 @@ window.ODR = (function(){
       <label>数える列 <select onchange="ODR.setCol(this.value)">${opt}</select></label>
       <span>配置は <b>${esc(curShift)}</b> で計算</span>
     </div>`;
-    h += `<div class="od-cptm" id="odCptM" title="CPTを押すと、そのCPTの数だけで強調（もう一度押すと解除）">${stripHtml()}</div>`;
+    // （上の流れる CPT の帯は、下の CPT ごとのカードと重なるので出さない）
     // CPTごとの数（スマホの階層別オーダーと同じ並び）：シフト内のCPTのあとに、シフト外（区切りより後のCPT・Future）を点線で並べる
     { const L = cpts(), c = cols(), all = allRows(), air = all.filter(r => /_air/i.test(String(r[c.iPA] || "")));
       if (L.length){
