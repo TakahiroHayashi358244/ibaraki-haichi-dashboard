@@ -5508,7 +5508,20 @@ header.hc6 .zoom-ctrl{display:none}
 .x-ftag .od-ft i{display:block;font-style:normal;font-size:9px;font-weight:700;color:#475569}
 .x-ftag .od-ft b{display:block;font-size:14px;font-weight:900;font-family:ui-monospace,Menlo,monospace;letter-spacing:-.4px}
 .x-ftag .od-ft.warn{color:#dc2626}
-#orderModal .modal{max-width:1180px}
+#orderModal .modal{max-width:min(1500px,96vw)}
+#orderModal.modal-bg{padding:20px 14px}
+/* CPTごとの数のカード（スマホと同じ）：シフト内→シフト外（点線・灰色） */
+.od-cgh{font-size:12px;font-weight:800;color:#0f766e;margin:-8px 0 6px} .od-cgh span{margin-left:10px;color:#94a3b8;font-weight:700}
+.od-cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:18px}
+.od-cg div{background:#fff;border:1.5px solid var(--line,#e5e7eb);border-radius:10px;padding:7px 10px;min-width:0}
+.od-cg span{display:block;font-size:13px;font-weight:800;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.od-cg small{display:block;font-size:11px;font-weight:800;color:#c2410c;min-height:14px;white-space:nowrap}
+.od-cg b{display:block;text-align:right;font-size:26px;font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums;color:#0f172a}
+.od-cg em{display:block;text-align:right;font-style:normal;font-size:12.5px;font-weight:800;color:#2563eb}
+.od-cg .lt{background:#fef2f2;border-color:#fca5a5} .od-cg .lt span,.od-cg .lt b{color:#dc2626}
+.od-cg .nx{background:#fff7ed;border-color:#fdba74} .od-cg .nx span,.od-cg .nx b{color:#c2410c}
+.od-cg .ot{background:#f8fafc;border-style:dashed} .od-cg .ot span{color:#94a3b8}
+.od-cg .z b{color:#94a3b8}
 .od-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px;font-size:12px;color:var(--sub)}
 .od-top label.od-fut{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:var(--panel,#fff);font-weight:800;color:var(--txt,#0f172a);cursor:pointer;user-select:none;white-space:nowrap}
 .od-top label.od-fut input{width:16px;height:16px;margin:0;cursor:pointer;accent-color:#0f766e}
@@ -6093,6 +6106,15 @@ window.ODR = (function(){
       <span>配置は <b>${esc(curShift)}</b> で計算</span>
     </div>`;
     h += `<div class="od-cptm" id="odCptM" title="CPTを押すと、そのCPTの数だけで強調（もう一度押すと解除）">${stripHtml()}</div>`;
+    // CPTごとの数（スマホの階層別オーダーと同じ並び）：シフト内のCPTのあとに、シフト外（区切りより後のCPT・Future）を点線で並べる
+    { const L = cpts(), c = cols(), all = allRows(), air = all.filter(r => /_air/i.test(String(r[c.iPA] || "")));
+      if (L.length){
+        const cell = x => { const v = cptSum(all, x.i), a = cptSum(air, x.i);
+          const cl = (x.passed && v ? "lt" : x.next ? "nx" : "") + (v ? "" : " z") + (x.inShift ? "" : " ot");
+          return `<div class="${cl}"><span>${esc(x.label)}</span><small>${x.next ? esc(leftTxt(x)) : "&nbsp;"}</small><b>${nf(v)}</b><em>Air ${nf(a)}</em></div>`; };
+        const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
+        h += `<div class="od-cgh">シフト内 ${esc(shiftCutTxt())}${Lout.length ? `<span>点線＝シフト外</span>` : ""}</div><div class="od-cg">${Lin.map(cell).join("")}${Lout.map(cell).join("")}</div>`;
+      } }
     h += `<div class="od-kpis">
       <div class="od-kpi"><div class="l">全体オーダー（${esc(S.m.label)}）</div><div class="v">${nf(S.total)}</div></div>
       <div class="od-kpi od-pkp" data-pkp="" title="押すと、今ピックが付与されている人の一覧（Picking Console 連携）"><div class="l">Pick 配置 <small style="color:#94a3b8">▼ 付与中の人</small></div><div class="v">${S.hc}<small>名</small></div><div class="s">LH ${fmtLHval(S.lh)}h</div></div>
