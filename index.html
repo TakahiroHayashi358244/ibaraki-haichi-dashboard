@@ -3694,6 +3694,9 @@ body.multi-mode{background:#fff!important}
 .x-c.bd:hover{transform:scale(1.15);z-index:3}
 .x-area.t1 .x-box{padding:2px 4px 4px} .x-area.t1 .x-chips{gap:3px}
 .x-area.t1 .x-c.bd,.x-area.t1 .x-c.bd .co{width:22px;height:22px;font-size:10.5px}
+/* コマの大きさはどの枠も同じにする：いちばん小さくした枠に合わせて、全部の枠（右の待機・欠勤なども）を同じ大きさに */
+#scroll.k1 .x-c.bd,#scroll.k1 .x-c.bd .co{width:22px;height:22px;font-size:10.5px}
+#scroll.k2 .x-c.bd,#scroll.k2 .x-c.bd .co{width:18px;height:18px;font-size:9px} #scroll.k2 .x-c.bd .fk,#scroll.k2 .x-c.bd .nt{display:none}
 .x-area.t2 .x-bh{font-size:9.5px}
 .x-area.t2 .x-c.bd,.x-area.t2 .x-c.bd .co{width:18px;height:18px;font-size:9px} .x-area.t2 .x-c.bd .fk,.x-area.t2 .x-c.bd .nt{display:none}
 .x-none{font-size:11px;color:var(--x-faint)}
@@ -4134,7 +4137,14 @@ function X_fitArea(a){
   shrink();
   if (b.scrollHeight > b.clientHeight + 1) a.classList.add("scrolls");   // 一番小さくしても入らない（拡大したとき等）→ その枠だけスクロール
 }
-function X_fit(){ document.querySelectorAll("#scroll .x-area").forEach(X_fitArea); }
+function X_fit(){
+  const sc = document.getElementById("scroll"); if (sc) sc.classList.remove("k1", "k2");
+  const as = [...document.querySelectorAll("#scroll .x-area")]; as.forEach(X_fitArea);
+  if (!sc || matchMedia("(max-width:980px)").matches) return;
+  // いちばん小さくした枠の大きさを、全部のコマにそろえる
+  const lv = as.some(a => a.classList.contains("t2")) ? 2 : as.some(a => a.classList.contains("t1")) ? 1 : 0;
+  if (lv) sc.classList.add("k" + lv);
+}
 addEventListener("resize", () => { const m = document.querySelector("#scroll .x-main"); if (m){ X_sizeMain(m); X_fit(); } });
 
 /* ---------- フロア別 ---------- */
