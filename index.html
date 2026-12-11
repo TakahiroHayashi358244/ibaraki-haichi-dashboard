@@ -3662,8 +3662,8 @@ body.multi-mode{background:#fff!important}
 .x-bigbg .x-big{position:fixed;overflow:auto;display:block;border-radius:9px;padding:5px 12px 14px;box-shadow:0 18px 44px rgba(15,23,42,.35);transform-origin:top right}
 .x-bigbg .x-big.grow{animation:xGrow .18s ease-out}
 @keyframes xGrow{from{transform:scale(.15);opacity:.2}to{transform:none;opacity:1}}
-.x-minus{background:#5b3fd0;border-color:#5b3fd0;color:#fff;font-size:15px}
-.x-bigh{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:2px 28px 4px 0}
+.x-bigbg .x-minus{position:fixed;z-index:3;background:#5b3fd0;border-color:#5b3fd0;color:#fff;font-size:15px}
+.x-bigh{display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:2px 30px 4px 0}
 .x-bigh b{font-size:16px} .x-bigh span{font-size:12px;color:var(--x-sub)}
 
 .x-biggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
@@ -4047,8 +4047,9 @@ function X_bigPanel(main, work){
   const used = X_usedSubs(f, g, inG), empties = (DB.master[g] || []).filter(s => !used.includes(s));
   const bg = X_el("div", "x-bigbg"); bg.onclick = e => { if (e.target === bg){ X_big = null; render(); } };
   const pn = X_el("div", "x-big x-area " + g);
-  pn.innerHTML = `<div class="x-bigh"><b>${X_esc(f)} ${X_GL[g]}</b><span>${X_wk(inG).length}名・空き工程 ${empties.length}</span></div><button type="button" class="x-plus x-minus" title="たたむ">－</button>`;
-  pn.querySelector(".x-minus").onclick = e => { e.stopPropagation(); X_big = null; render(); };
+  pn.innerHTML = `<div class="x-bigh"><b>${X_esc(f)} ${X_GL[g]}</b><span>${X_wk(inG).length}名・空き工程 ${empties.length}</span></div>`;
+  const mb = X_el("button", "x-plus x-minus", "－"); mb.type = "button"; mb.title = "たたむ";
+  mb.onclick = e => { e.stopPropagation(); X_big = null; render(); }; bg.appendChild(mb);
   if (X_big.anim){ pn.classList.add("grow"); X_big.anim = 0; }
   const grid = X_el("div", "x-biggrid");
   used.concat(empties).forEach(s => {
@@ -4060,15 +4061,20 @@ function X_bigPanel(main, work){
   });
   pn.appendChild(grid); bg.appendChild(pn); main.appendChild(bg);
 }
-// 大きく開いた枠を、押した「＋」の枠の右上から広げる（「－」が「＋」と同じ場所に来るように）
+// 大きく開いた枠の置き場所：下に入るなら押した枠の右上から下へ、入らない（下のフロア）なら枠の下の端から上へ広げる。
+// 「－」はどちらのときも、押した「＋」と同じ場所に出す
 function X_bigPlace(){
-  const pn = document.querySelector("#scroll .x-bigbg .x-big"); if (!pn || !X_big) return;
+  const pn = document.querySelector("#scroll .x-bigbg .x-big"), mb = document.querySelector("#scroll .x-bigbg .x-minus"); if (!pn || !X_big) return;
   const ar = document.querySelector(`#scroll .x-fl[data-floor="${CSS.escape(X_big.f)}"] .x-area.${X_big.g}`); if (!ar) return;
   // 拡大縮小（#scroll の zoom）をしているときは、画面の位置を倍率で割って合わせる
   const z = parseFloat(document.getElementById("scroll")?.style.zoom || "1") || 1, W = innerWidth / z, H = innerHeight / z;
-  const r0 = ar.getBoundingClientRect(), r = { top: r0.top / z, right: r0.right / z }, top = Math.max(8, r.top);
-  pn.style.top = top + "px"; pn.style.right = Math.max(8, W - r.right) + "px";
-  pn.style.width = Math.min(1000, r.right - 16) + "px"; pn.style.maxHeight = Math.max(240, H - top - 12) + "px";
+  const r0 = ar.getBoundingClientRect(), r = { top: r0.top / z, right: r0.right / z, bottom: r0.bottom / z };
+  const right = Math.max(8, W - r.right), width = Math.min(1000, r.right - 16);
+  pn.style.right = right + "px"; pn.style.width = width + "px"; pn.style.top = "0px"; pn.style.bottom = "auto"; pn.style.maxHeight = (H - 16) + "px";
+  const need = Math.min(pn.scrollHeight, H - 16), top0 = Math.max(8, r.top);
+  if (top0 + need <= H - 8){ pn.style.top = top0 + "px"; pn.style.maxHeight = (H - top0 - 8) + "px"; pn.style.transformOrigin = "top right"; }
+  else { const bot = Math.min(H - 8, Math.max(r.bottom, need + 8)); pn.style.top = Math.max(8, bot - need) + "px"; pn.style.maxHeight = need + "px"; pn.style.transformOrigin = "bottom right"; }
+  if (mb){ mb.style.top = (r.top + 3) + "px"; mb.style.right = (W - r.right + 4) + "px"; }
 }
 addEventListener("resize", X_bigPlace);
 addEventListener("keydown", e => { if (e.key === "Escape" && X_big){ X_big = null; render(); } });
