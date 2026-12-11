@@ -5395,7 +5395,7 @@ body.od-stats-closed #stats{display:none}
 :is(#odCpt,.od-cptm) .nowl{position:absolute;top:-3px;bottom:-4px;width:0;border-left:2px dashed #0f172a;z-index:0;pointer-events:none}
 :is(#odCpt,.od-cptm) .nowl span{position:absolute;top:100%;left:-20px;width:38px;text-align:center;background:#0f172a;color:#fff;font-size:9px;font-weight:800;border-radius:7px;font-family:ui-monospace,Menlo,monospace;line-height:13px}
 :is(#odCpt,.od-cptm) .cc.pst{background:#f8fafc}
-:is(#odCpt,.od-cptm) .cc.xex{flex:none;cursor:default;background:#faf5ff} :is(#odCpt,.od-cptm) .cc.xex .l,:is(#odCpt,.od-cptm) .cc.xex b{color:#6d28d9}
+:is(#odCpt,.od-cptm) .cc.xex{flex:none;cursor:default;background:#faf5ff;max-width:190px} :is(#odCpt,.od-cptm) .cc.xex .l{overflow:hidden;text-overflow:ellipsis;max-width:110px} :is(#odCpt,.od-cptm) .cc.xex small{color:#94a3b8} :is(#odCpt,.od-cptm) .cc.xex small.p{color:#dc2626;font-weight:800} :is(#odCpt,.od-cptm) .cc.xex .l,:is(#odCpt,.od-cptm) .cc.xex b{color:#6d28d9}
 :is(#odCpt,.od-cptm) .cc .v small{font-size:9px;margin-left:3px}
 #odCpt:empty{display:none}
 :is(#odCpt,.od-cptm) .ct{display:flex;flex-direction:column;justify-content:center;height:44px;box-sizing:border-box;padding:0 10px;font-size:11px;font-weight:800;color:#fff;background:#0f766e;line-height:1.25;border-radius:8px}
@@ -5523,7 +5523,7 @@ header.hc6 .zoom-ctrl{display:none}
 .od-cg .nx{background:#fff7ed;border-color:#fdba74} .od-cg .nx span,.od-cg .nx b{color:#c2410c}
 .od-cg .ot{background:#f8fafc;border-style:dashed} .od-cg .ot span{color:#94a3b8}
 .od-cg .z b{color:#94a3b8}
-.od-cg .xc em{color:#64748b} .od-cg .xc small{color:#dc2626}
+.od-cg .xc small{color:#64748b} .od-cg .xc em.ps{color:#dc2626} .od-cg .xc em.ps.z{color:#94a3b8}
 .od-cg .xc.xp b,.od-cg .xc.xp span{color:#b45309} .od-cg .xc.xr b,.od-cg .xc.xr span{color:#0f766e}
 .od-cg ul.pp{list-style:none;margin:5px 0 0;padding:4px 0 0;border-top:1px dashed #e2e8f0}
 .od-cg ul.pp li{display:flex;justify-content:space-between;gap:6px;font-size:11px;line-height:1.35} .od-cg ul.pp li span{font-size:11px;font-weight:700;color:#64748b;overflow:hidden;text-overflow:ellipsis}
@@ -5892,10 +5892,10 @@ window.ODR = (function(){
     const ctT = (() => { const at = F ? F.at : data.at; if (!at) return ""; const m = Math.floor((now - at) / 60000); return `<small class="at${m >= 3 ? " old" : ""}" title="${src === "rodeo" ? "全体の数は Rodeo（30秒ごと）、フロアの数は Rodeo の明細（2分ごと）" : "C4"}">${src === "rodeo" ? "Rodeo" : "C4"} ${hm(at)}</small>`; })();
     return `<div class="ct" style="${single ? `background:hsl(${floorHue(curFloor)},55%,42%)` : ""}">CPT<small>${single ? esc(curFloor) + "／全体" : "全体"}</small>${ctT}</div>`
       + (pas ? card(pas) : "")
-      + (() => { // 対象外（FRACS・Test）：CPT の数には入れず、ここに別に出す（押しても強調はしない）
-          try { const XT = cptExtra(L), sa = a => a.reduce((q, v) => q + v, 0), ip = L.indexOf(pas), t = sa(XT.excT); if (!t) return "";
-            const tip = "対象外（FRACS・Test）。Passed や CPT の数には入れていません\n" + Object.keys(XT.exc).sort((a, b) => sa(XT.exc[b]) - sa(XT.exc[a])).map(pp => `${pp}：${nf(sa(XT.exc[pp]))}${ip >= 0 && XT.exc[pp][ip] ? `（Passed ${nf(XT.exc[pp][ip])}）` : ""}`).join("\n");
-            return `<div class="cc xex" title="${esc(tip)}"><span class="l">対象外</span><span class="v"><b>${nf(t)}</b>${ip >= 0 && XT.excT[ip] ? `<small>Passed ${nf(XT.excT[ip])}</small>` : ""}</span></div>`; } catch (e) { return ""; } })()
+      + (() => { // 対象外（FRACS・Test）：CPT の数には入れず、Process Path ごとに横に並べて出す（数量のあとに Passed）
+          try { const XT = cptExtra(L), sa = a => a.reduce((q, v) => q + v, 0), ip = L.indexOf(pas);
+            return Object.keys(XT.exc).sort((a, b) => sa(XT.exc[b]) - sa(XT.exc[a])).map(pp => { const t = sa(XT.exc[pp]), p = ip >= 0 ? XT.exc[pp][ip] : 0;
+              return `<div class="cc xex" title="${esc("対象外（FRACS・Test）：" + pp + "\nPassed や CPT の数には入れていません")}"><span class="l">${esc(pp)}</span><span class="v"><b>${nf(t)}</b><small class="${p ? "p" : ""}">Passed ${nf(p)}</small></span></div>`; }).join(""); } catch (e) { return ""; } })()
       + `<div class="tl"><div class="nowl" style="left:${NOWX}px"><span>${hm(now)}</span></div>${tl}</div>`;
   }
   // 時間とともに流れるように、30秒ごとに帯だけ描き直す
@@ -6158,14 +6158,14 @@ window.ODR = (function(){
         const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
         // 別の枠：2F〜6F 以外（Process Path ごと）・PredictedCharge・ReadyToPick。大きい数字は全部の CPT の合計、下に Passed の分
         const sumA = a => a.reduce((s, v) => s + v, 0), iP = L.findIndex(x => /passed/i.test(x.h || ""));
-        const xcard = (cls, ttl, arr, tip) => `<div class="xc ${cls}" title="${esc(tip)}"><span>${esc(ttl)}</span><small>${iP >= 0 && arr[iP] ? `Passed ${nf(arr[iP])}` : "&nbsp;"}</small><b>${nf(sumA(arr))}</b><em>全CPT</em></div>`;
+        // 別の枠：大きい数字は全部の CPT の合計、いちばん下に Passed の分
+        const xcard = (cls, ttl, arr, tip) => `<div class="xc ${cls}" title="${esc(tip)}"><span>${esc(ttl)}</span><small>全CPT</small><b>${nf(sumA(arr))}</b><em class="ps${iP >= 0 && arr[iP] ? "" : " z"}">Passed ${nf(iP >= 0 ? arr[iP] : 0)}</em></div>`;
         // 対象外（FRACS・Test）：Process Path ごとの内訳つきの1枚。CPT の数には入れない
         const epk = Object.keys(XT.exc).sort((a, b) => sumA(XT.exc[b]) - sumA(XT.exc[a]));
-        const excCard = epk.length ? `<div class="xc xe" title="FRACS・Test の Process Path。Passed や CPT の数には入れていません"><span>対象外（FRACS・Test）</span><small>${iP >= 0 && XT.excT[iP] ? `Passed ${nf(XT.excT[iP])}` : "&nbsp;"}</small><b>${nf(sumA(XT.excT))}</b><em>全CPT</em>`
-          + `<ul class="pp">${epk.map(pp => `<li><span>${esc(pp)}</span><b>${iP >= 0 && XT.exc[pp][iP] ? `<small>P ${nf(XT.exc[pp][iP])}／</small>` : ""}${nf(sumA(XT.exc[pp]))}</b></li>`).join("")}</ul></div>` : "";
-        const xs = (excCard ? [excCard] : [])
+        const excCards = epk.map(pp => xcard("xe", pp, XT.exc[pp], "対象外（FRACS・Test）。Passed や CPT の数には入れていません"));
+        const xs = excCards
           .concat(XT.hasPc ? [xcard("xp", "PredictedCharge", XT.pc, "Rodeo の PredictedCharge の行。オーダーの数には入っていません")] : [])
-          .concat(XT.hasRdy ? [xcard("xr", "ReadyToPick", XT.rdy, "Rodeo の ReadyToPick の行。オーダーの数には入っていません")] : [`<div class="xc xr" title="Rodeo の送信スクリプトを sheetsync-45 以降にすると出ます"><span>ReadyToPick</span><small>&nbsp;</small><b>—</b><em>sheetsync-45〜</em></div>`]);
+          .concat(XT.hasRdy ? [xcard("xr", "ReadyToPick", XT.rdy, "Rodeo の ReadyToPick の行。オーダーの数には入っていません")] : [`<div class="xc xr" title="Rodeo の送信スクリプトを sheetsync-45 以降にすると出ます"><span>ReadyToPick</span><small>全CPT</small><b>—</b><em class="ps z">sheetsync-45〜</em></div>`]);
         h += `<div class="od-cgh">シフト内 ${esc(shiftCutTxt())}${Lout.length ? `<span>点線＝シフト外</span>` : ""}</div><div class="od-cg">${Lin.map(cell).join("")}${Lout.map(cell).join("")}${xs.join("")}</div>`;
       } }
     // CPT 別 × フロア（CPTごとのカードのすぐ下）
