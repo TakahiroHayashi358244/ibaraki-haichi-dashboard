@@ -5522,6 +5522,9 @@ header.hc6 .zoom-ctrl{display:none}
 .od-cg .nx{background:#fff7ed;border-color:#fdba74} .od-cg .nx span,.od-cg .nx b{color:#c2410c}
 .od-cg .ot{background:#f8fafc;border-style:dashed} .od-cg .ot span{color:#94a3b8}
 .od-cg .z b{color:#94a3b8}
+.od-cg .xc{border-style:solid;border-width:1.5px 1.5px 1.5px 5px} .od-cg .xc em{color:#64748b}
+.od-cg .xc.xo{border-left-color:#64748b;background:#f8fafc} .od-cg .xc.xp{border-left-color:#d97706;background:#fffbeb} .od-cg .xc.xp b,.od-cg .xc.xp span{color:#b45309}
+.od-cg .xc.xr{border-left-color:#0d9488;background:#f0fdfa} .od-cg .xc.xr b,.od-cg .xc.xr span{color:#0f766e} .od-cg .xc small{color:#dc2626}
 .od-cg i{display:block;text-align:right;font-style:normal;font-size:11px;font-weight:800;line-height:1.3} .od-cg .xo{color:#64748b} .od-cg .xp{color:#b45309}
 .od-t tr.xoth td{color:#64748b;background:#f8fafc} .od-t tr.xall td{background:#eef2ff!important}
 .od-t tr.xpc td{color:#b45309;background:#fffbeb} .od-t tr.xpc td:first-child{font-weight:800}
@@ -6130,7 +6133,14 @@ window.ODR = (function(){
             + (ot ? `<i class="xo" title="2F〜6F 以外のロケ（Process Path 別は下の表）">ほか ${nf(ot)}</i>` : "")
             + (XT.pc[k] || XT.rdy[k] ? `<i class="xp">${XT.pc[k] ? `PC ${nf(XT.pc[k])}` : ""}${XT.pc[k] && XT.rdy[k] ? "・" : ""}${XT.rdy[k] ? `RTP ${nf(XT.rdy[k])}` : ""}</i>` : "") + `</div>`; };
         const Lin = L.filter(x => x.inShift), Lout = L.filter(x => !x.inShift);
-        h += `<div class="od-cgh">シフト内 ${esc(shiftCutTxt())}${Lout.length ? `<span>点線＝シフト外</span>` : ""}</div><div class="od-cg">${Lin.map(cell).join("")}${Lout.map(cell).join("")}</div>`;
+        // 別の枠：2F〜6F 以外（Process Path ごと）・PredictedCharge・ReadyToPick。大きい数字は全部の CPT の合計、下に Passed の分
+        const sumA = a => a.reduce((s, v) => s + v, 0), iP = L.findIndex(x => /passed/i.test(x.h || ""));
+        const xcard = (cls, ttl, arr, tip) => `<div class="xc ${cls}" title="${esc(tip)}"><span>${esc(ttl)}</span><small>${iP >= 0 && arr[iP] ? `Passed ${nf(arr[iP])}` : "&nbsp;"}</small><b>${nf(sumA(arr))}</b><em>全CPT</em></div>`;
+        const ppk = Object.keys(XT.oth).sort((a, b) => sumA(XT.oth[b]) - sumA(XT.oth[a]));
+        const xs = ppk.map(pp => xcard("xo", "ほか：" + pp, XT.oth[pp], "2F〜6F 以外のロケ（P-9 など）の残り。フロアの数には入っていません"))
+          .concat(XT.hasPc ? [xcard("xp", "PredictedCharge", XT.pc, "Rodeo の PredictedCharge の行。オーダーの数には入っていません")] : [])
+          .concat(XT.hasRdy ? [xcard("xr", "ReadyToPick", XT.rdy, "Rodeo の ReadyToPick の行。オーダーの数には入っていません")] : [`<div class="xc xr" title="Rodeo の送信スクリプトを sheetsync-45 以降にすると出ます"><span>ReadyToPick</span><small>&nbsp;</small><b>—</b><em>sheetsync-45〜</em></div>`]);
+        h += `<div class="od-cgh">シフト内 ${esc(shiftCutTxt())}${Lout.length ? `<span>点線＝シフト外</span>` : ""}</div><div class="od-cg">${Lin.map(cell).join("")}${Lout.map(cell).join("")}${xs.join("")}</div>`;
       } }
     // CPT 別 × フロア（CPTごとのカードのすぐ下）
     { const L = cpts();
